@@ -137,7 +137,7 @@ kpackagetool6 -t Plasma/Applet -r com.github.flesheatingbug.elevenquick
 | Toggles | `package/contents/code/eqs.sh`: one small, readable shell script |
 | System tray | `package/contents/code/tray.py`: talks to apps over D-Bus with `busctl`. Plasma 6 no longer gives widgets a tray service to use. |
 | App list | `package/contents/code/apps.py`: reads your installed `.desktop` files |
-| Updates | `package/contents/code/update.sh`: checks GitHub releases, installs with `kpackagetool6` |
+| Updates | `package/contents/code/update.sh`: checks the latest GitHub release (no API, so no rate limit), installs with `kpackagetool6` |
 | Volume / mic | Plasma's own audio module, with `wpctl` as a fallback |
 
 ## 🚢 Releasing (maintainer)
