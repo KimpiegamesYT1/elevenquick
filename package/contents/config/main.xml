@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<kcfg xmlns="http://www.kde.org/standards/kcfg/1.0"
+      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:schemaLocation="http://www.kde.org/standards/kcfg/1.0 http://www.kde.org/standards/kcfg/1.0/kcfg.xsd">
+  <kcfgfile name=""/>
+  <group name="General">
+    <!-- Appearance -->
+    <entry name="tileStyle" type="Int"><default>0</default></entry>
+    <entry name="columns" type="Int"><default>2</default></entry>
+    <entry name="tileHeight" type="Int"><default>58</default></entry>
+    <entry name="iconSize" type="Int"><default>20</default></entry>
+    <entry name="cornerRadius" type="Int"><default>14</default></entry>
+    <entry name="spacing" type="Int"><default>8</default></entry>
+    <entry name="popupWidth" type="Int"><default>380</default></entry>
+    <entry name="tileOpacity" type="Int"><default>8</default></entry>
+    <entry name="showBorders" type="Bool"><default>true</default></entry>
+    <entry name="showSubtitles" type="Bool"><default>true</default></entry>
+    <entry name="showLabels" type="Bool"><default>true</default></entry>
+    <entry name="useCustomAccent" type="Bool"><default>false</default></entry>
+    <entry name="accentColor" type="Color"><default>#4cc2ff</default></entry>
+
+    <!-- Sliders & footer -->
+    <entry name="showBrightness" type="Bool"><default>true</default></entry>
+    <entry name="showVolume" type="Bool"><default>true</default></entry>
+    <entry name="showPercent" type="Bool"><default>true</default></entry>
+    <entry name="sliderThickness" type="Int"><default>6</default></entry>
+    <entry name="showFooter" type="Bool"><default>true</default></entry>
+    <entry name="showBattery" type="Bool"><default>true</default></entry>
+
+    <!-- Panel button -->
+    <entry name="compactShowNetwork" type="Bool"><default>true</default></entry>
+    <entry name="compactShowVolume" type="Bool"><default>true</default></entry>
+    <entry name="compactShowBattery" type="Bool"><default>true</default></entry>
+    <entry name="compactIcon" type="String"><default>preferences-system</default></entry>
+
+    <!-- System tray -->
+    <entry name="trayEnabled" type="Bool"><default>true</default></entry>
+    <entry name="trayDefault" type="Int"><default>0</default></entry>
+    <entry name="trayShowPassive" type="Bool"><default>true</default></entry>
+    <entry name="trayPopupColumns" type="Int"><default>4</default></entry>
+    <entry name="trayModes" type="String"><default>{}</default></entry>
+    <entry name="trayKnown" type="String"><default>{}</default></entry>
+
+    <!-- Tiles -->
+    <entry name="tileOrder" type="String"><default>network,wifi,bluetooth,airplane,saver,nightlight,darkmode,dnd,mic,screenshot</default></entry>
+    <entry name="hideUnavailable" type="Bool"><default>true</default></entry>
+    <entry name="darkScheme" type="String"><default>BreezeDark</default></entry>
+    <entry name="lightScheme" type="String"><default>BreezeLight</default></entry>
+
+    <!-- Shortcuts & custom tiles (JSON) -->
+    <entry name="shortcuts" type="String"><default>[{"name":"Files","icon":"system-file-manager","command":"dolphin"},{"name":"Terminal","icon":"utilities-terminal","command":"konsole"},{"name":"System Monitor","icon":"utilities-system-monitor","command":"plasma-systemmonitor"}]</default></entry>
+    <entry name="shortcutColumns" type="Int"><default>3</default></entry>
+    <entry name="shortcutsOnTop" type="Bool"><default>true</default></entry>
+    <entry name="customTiles" type="String"><default>[]</default></entry>
+    <entry name="closeOnLaunch" type="Bool"><default>true</default></entry>
+
+    <!-- Updates -->
+    <entry name="autoCheckUpdates" type="Bool"><default>true</default></entry>
+  </group>
+</kcfg>

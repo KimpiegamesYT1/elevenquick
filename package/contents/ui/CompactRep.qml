@@ -1,0 +1,146 @@
+import QtQuick
+import QtQuick.Layouts
+import org.kde.plasma.plasmoid
+import org.kde.plasma.core as PlasmaCore
+import org.kde.kirigami as Kirigami
+
+Item {
+    id: compact
+
+    property var qs
+    readonly property var tray: qs.tray
+    readonly property var cfg: Plasmoid.configuration
+    readonly property bool vertical: Plasmoid.formFactor === PlasmaCore.Types.Vertical
+    readonly property int thickness: vertical ? width : height
+    readonly property int iconSize: Math.min(Kirigami.Units.iconSizes.smallMedium, Math.max(16, thickness - 8))
+    readonly property bool trayOn: cfg.trayEnabled
+
+    readonly property var qsIcons: {
+        const a = [];
+        if (cfg.compactShowNetwork) a.push(qs.netIcon);
+        if (cfg.compactShowVolume && qs.hasVolume) a.push(qs.volumeIcon);
+        if (cfg.compactShowBattery && qs.hasBattery) a.push(qs.batteryIcon);
+        if (a.length === 0) a.push(cfg.compactIcon || "preferences-system");
+        return a;
+    }
+
+    // Arrow points away from the panel edge, and flips while the box is open.
+    readonly property string arrowIcon: {
+        const open = overflow.visible;
+        switch (Plasmoid.location) {
+        case PlasmaCore.Types.TopEdge: return open ? "arrow-up" : "arrow-down";
+        case PlasmaCore.Types.LeftEdge: return open ? "arrow-left" : "arrow-right";
+        case PlasmaCore.Types.RightEdge: return open ? "arrow-right" : "arrow-left";
+        default: return open ? "arrow-down" : "arrow-up";
+        }
+    }
+
+    Layout.minimumWidth: vertical ? 0 : layout.implicitWidth
+    Layout.preferredWidth: Layout.minimumWidth
+    Layout.minimumHeight: vertical ? layout.implicitHeight : 0
+    Layout.preferredHeight: Layout.minimumHeight
+
+    GridLayout {
+        id: layout
+        anchors.centerIn: parent
+        flow: compact.vertical ? GridLayout.TopToBottom : GridLayout.LeftToRight
+        rowSpacing: 0
+        columnSpacing: 0
+
+        // ---- Overflow arrow ----------------------------------------------
+        Item {
+            id: arrowBtn
+            visible: compact.trayOn && compact.tray.hidden.length > 0
+            implicitWidth: compact.vertical ? compact.thickness : Math.round(compact.iconSize * 0.9)
+            implicitHeight: compact.vertical ? Math.round(compact.iconSize * 0.9) : compact.thickness
+            property bool wasOpen: false
+            Component.onCompleted: compact.tray.menuAnchor = arrowBtn
+
+            Rectangle {
+                anchors.fill: parent
+                anchors.margins: 2
+                radius: 5
+                color: Kirigami.Theme.textColor
+                opacity: overflow.visible ? 0.14 : arrowMa.containsMouse ? 0.08 : 0
+                Behavior on opacity { NumberAnimation { duration: Kirigami.Units.shortDuration } }
+            }
+            Kirigami.Icon {
+                anchors.centerIn: parent
+                width: Kirigami.Units.iconSizes.small
+                height: width
+                source: compact.arrowIcon
+            }
+            MouseArea {
+                id: arrowMa
+                anchors.fill: parent
+                hoverEnabled: true
+                onPressed: arrowBtn.wasOpen = overflow.visible
+                onClicked: overflow.visible = !arrowBtn.wasOpen
+            }
+        }
+
+        // ---- Pinned app tray icons ----------------------------------------
+        Repeater {
+            model: compact.trayOn ? compact.tray.shown : []
+            delegate: TrayIcon {
+                tray: compact.tray
+                source: modelData
+                iconSize: compact.iconSize
+                Layout.preferredWidth: compact.vertical ? compact.thickness : implicitWidth
+                Layout.preferredHeight: compact.vertical ? implicitHeight : compact.thickness
+            }
+        }
+
+        // ---- Quick settings button ----------------------------------------
+        MouseArea {
+            id: qsBtn
+            hoverEnabled: true
+            acceptedButtons: Qt.LeftButton | Qt.MiddleButton
+            implicitWidth: compact.vertical ? compact.thickness : qsGrid.implicitWidth + Kirigami.Units.smallSpacing * 4
+            implicitHeight: compact.vertical ? qsGrid.implicitHeight + Kirigami.Units.smallSpacing * 4 : compact.thickness
+            property bool wasExpanded: false
+
+            onPressed: wasExpanded = compact.qs.expanded
+            onClicked: mouse => {
+                if (mouse.button === Qt.MiddleButton) compact.qs.toggleMute();
+                else compact.qs.expanded = !wasExpanded;
+            }
+            onWheel: wheel => {
+                const d = wheel.angleDelta.y !== 0 ? wheel.angleDelta.y : -wheel.angleDelta.x;
+                compact.qs.setVolume(compact.qs.volume + d / 120 * 0.05);
+            }
+
+            Rectangle {
+                anchors.fill: parent
+                anchors.margins: 2
+                radius: 6
+                color: Kirigami.Theme.textColor
+                opacity: compact.qs.expanded ? 0.14 : qsBtn.containsMouse ? 0.08 : 0
+                Behavior on opacity { NumberAnimation { duration: Kirigami.Units.shortDuration } }
+            }
+
+            GridLayout {
+                id: qsGrid
+                anchors.centerIn: parent
+                flow: compact.vertical ? GridLayout.TopToBottom : GridLayout.LeftToRight
+                rowSpacing: Kirigami.Units.smallSpacing
+                columnSpacing: Kirigami.Units.smallSpacing * 1.5
+                Repeater {
+                    model: compact.qsIcons
+                    delegate: Kirigami.Icon {
+                        source: modelData
+                        Layout.preferredWidth: compact.iconSize
+                        Layout.preferredHeight: compact.iconSize
+                    }
+                }
+            }
+        }
+    }
+
+    OverflowPopup {
+        id: overflow
+        visualParent: arrowBtn
+        tray: compact.tray
+        qs: compact.qs
+    }
+}
