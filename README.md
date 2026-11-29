@@ -82,7 +82,7 @@ Toggles, sliders, app shortcuts and your tray icons in one tidy, fully configura
 
 **Option 1: release file (easiest)**
 
-1. Download `elevenquick.plasmoid` from the [latest release](https://github.com/flesheatingbug/elevenquick/releases/latest).
+1. Download **[elevenquick.plasmoid](https://github.com/flesheatingbug/elevenquick/raw/main/releases/elevenquick.plasmoid)** (always the latest version).
 2. Run:
    ```sh
    kpackagetool6 -t Plasma/Applet -i elevenquick.plasmoid
@@ -145,13 +145,11 @@ kpackagetool6 -t Plasma/Applet -r com.github.flesheatingbug.elevenquick
 
 ## 🚢 Releasing (maintainer)
 
-Releases are automatic. Bump the version and push:
-
 ```sh
 sh make-release.sh 1.4.0
 ```
 
-GitHub Actions (`.github/workflows/release.yml`) sees the new version in `package/metadata.json`, builds `elevenquick.plasmoid` and publishes the release. Installed widgets then offer the update from their popup.
+This bumps the version, builds `releases/elevenquick.plasmoid`, updates `releases/latest.json` and pushes. Installed widgets offer the update from their popup. To also make an entry on the GitHub Releases page, run the **Release** workflow from the Actions tab.
 
 ## 📄 Licence
 
