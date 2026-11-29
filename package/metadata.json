@@ -11,7 +11,7 @@
         "Id": "com.github.flesheatingbug.elevenquick",
         "License": "GPL-2.0-or-later",
         "Name": "Eleven Quick Settings",
-        "Version": "1.4.0",
+        "Version": "1.5.0",
         "Website": "https://github.com/flesheatingbug/elevenquick"
     },
     "KPackageStructure": "Plasma/Applet",

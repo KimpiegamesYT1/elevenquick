@@ -5,6 +5,9 @@
   <kcfgfile name=""/>
   <group name="General">
     <!-- Appearance -->
+    <entry name="themePreset" type="Int"><default>0</default></entry>
+    <entry name="tileColorMode" type="Int"><default>0</default></entry>
+    <entry name="sliderStyle" type="Int"><default>0</default></entry>
     <entry name="tileStyle" type="Int"><default>0</default></entry>
     <entry name="columns" type="Int"><default>2</default></entry>
     <entry name="tileHeight" type="Int"><default>58</default></entry>

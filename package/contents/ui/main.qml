@@ -27,9 +27,18 @@ PlasmoidItem {
     // ------------------------------------------------------------------- look
     readonly property color accent: cfg.useCustomAccent ? cfg.accentColor : Kirigami.Theme.highlightColor
     readonly property color onAccent: (0.299 * accent.r + 0.587 * accent.g + 0.114 * accent.b) > 0.62 ? "#1a1a1a" : "#ffffff"
-    readonly property color tileBg: alpha(Kirigami.Theme.textColor, cfg.tileOpacity / 100)
-    readonly property color tileBgStrong: alpha(Kirigami.Theme.textColor, Math.min(0.4, cfg.tileOpacity / 100 + 0.1))
-    readonly property color tileBorder: alpha(Kirigami.Theme.textColor, 0.07)
+    // Tile colours: 0 = tinted (modern), 1 = Breeze buttons
+    readonly property bool breeze: cfg.tileColorMode === 1
+    Item { id: btnTheme; visible: false; Kirigami.Theme.colorSet: Kirigami.Theme.Button; Kirigami.Theme.inherit: false }
+    readonly property color buttonBg: btnTheme.Kirigami.Theme.backgroundColor
+    readonly property color tileBg: breeze ? buttonBg : alpha(Kirigami.Theme.textColor, cfg.tileOpacity / 100)
+    readonly property color tileBgStrong: breeze ? alpha(Kirigami.Theme.textColor, 0.18)
+                                                 : alpha(Kirigami.Theme.textColor, Math.min(0.4, cfg.tileOpacity / 100 + 0.1))
+    readonly property color tileBorder: alpha(Kirigami.Theme.textColor, breeze ? 0.22 : 0.07)
+    readonly property color hoverBorder: breeze ? accent : tileBorder
+    readonly property color activeBg: breeze ? Qt.tint(buttonBg, alpha(accent, 0.35)) : accent
+    readonly property color activeFg: breeze ? Kirigami.Theme.textColor : onAccent
+    readonly property color activeBorder: breeze ? accent : Qt.darker(accent, 1.12)
     function alpha(c, a) { return Qt.rgba(c.r, c.g, c.b, a); }
 
     // --------------------------------------------------------------- backends
@@ -128,6 +137,7 @@ PlasmoidItem {
 
     // ------------------------------------------------- popup sub-pages (wifi, bt)
     property string page: ""
+    property var wifiCache: []
     onExpandedChanged: if (!expanded) page = ""
     readonly property string netHelper: decodeURIComponent(
         Qt.resolvedUrl("../code/net.py").toString().replace(/^file:\/\//, ""))

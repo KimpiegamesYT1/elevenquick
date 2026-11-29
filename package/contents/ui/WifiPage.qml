@@ -12,7 +12,7 @@ ColumnLayout {
     readonly property var cfg: Plasmoid.configuration
     readonly property bool on: qs.st.wifi === "1"
 
-    property var nets: []
+    property var nets: qs.wifiCache   // last list, shown instantly while refreshing
     property bool scanning: false
     property bool loadedOnce: false
     property string selected: ""   // expanded row
@@ -28,9 +28,18 @@ ColumnLayout {
         qs.net("wifi-list" + (rescan ? " rescan" : ""), out => {
             scanning = false;
             loadedOnce = true;
-            try { const a = JSON.parse(out); if (Array.isArray(a)) nets = a; } catch (e) {}
+            try { const a = JSON.parse(out); if (Array.isArray(a)) { nets = a; qs.wifiCache = a; } } catch (e) {}
         });
     }
+
+    // Open instantly from what's known, then pick up background scan results.
+    function scan() {
+        load(true);
+        followUp1.restart();
+        followUp2.restart();
+    }
+    Timer { id: followUp1; interval: 2500; onTriggered: pg.load(false) }
+    Timer { id: followUp2; interval: 6000; onTriggered: pg.load(false) }
 
     function b64(s) {
         try { return Qt.btoa(unescape(encodeURIComponent(s))); } catch (e) { return Qt.btoa(s); }
@@ -67,14 +76,14 @@ ColumnLayout {
         qs.net("wifi-forget " + qs.q(n.ssid), () => { selected = ""; load(false); });
     }
 
-    onOnChanged: if (on) load(true); else nets = []
-    Component.onCompleted: load(true)
+    onOnChanged: if (on) scan(); else nets = []
+    Component.onCompleted: scan()
     Timer { interval: 8000; repeat: true; running: pg.on && pg.visible; onTriggered: pg.load(false) }
 
     PageHeader {
         Layout.fillWidth: true
         title: i18n("Wi-Fi")
-        busy: pg.scanning
+        busy: pg.scanning || followUp2.running
         checked: pg.on
         onBack: pg.qs.page = ""
         onToggled: pg.qs.toggleTile("wifi")
@@ -202,7 +211,7 @@ ColumnLayout {
                 horizontalAlignment: Text.AlignHCenter
                 opacity: 0.7
                 text: !pg.on ? i18n("Wi-Fi is off")
-                    : (pg.scanning || !pg.loadedOnce) ? i18n("Looking for networks…")
+                    : (pg.scanning || !pg.loadedOnce || followUp2.running) ? i18n("Looking for networks…")
                     : i18n("No networks found")
             }
         }
@@ -223,7 +232,7 @@ ColumnLayout {
             icon.name: "view-refresh"
             text: i18n("Rescan")
             enabled: pg.on && !pg.scanning
-            onClicked: pg.load(true)
+            onClicked: pg.scan()
         }
         Item { Layout.fillWidth: true }
         PC3.ToolButton {

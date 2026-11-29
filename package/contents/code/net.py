@@ -54,8 +54,12 @@ def saved_wifi():
 
 
 def wifi_list(rescan):
+    # Never wait for a scan: list what NetworkManager already knows (instant),
+    # and if asked, kick off a background scan whose results show up next time.
+    if rescan:
+        run(["nmcli", "device", "wifi", "rescan"], timeout=5)
     rc, out, _ = run(["nmcli", "-t", "-e", "yes", "-f", "IN-USE,SSID,SIGNAL,SECURITY",
-                      "device", "wifi", "list", "--rescan", "yes" if rescan else "auto"], timeout=30)
+                      "device", "wifi", "list", "--rescan", "no"], timeout=10)
     known = saved_wifi()
     nets = {}
     for line in out.splitlines():

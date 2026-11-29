@@ -6,6 +6,11 @@ import org.kde.kcmutils as KCM
 import org.kde.kquickcontrols as KQControls
 
 KCM.SimpleKCM {
+    id: page
+
+    property alias cfg_themePreset: themePreset.currentIndex
+    property alias cfg_tileColorMode: tileColorMode.currentIndex
+    property alias cfg_sliderStyle: sliderStyle.currentIndex
     property alias cfg_tileStyle: tileStyle.currentIndex
     property alias cfg_columns: columns.value
     property alias cfg_tileHeight: tileHeight.value
@@ -31,7 +36,57 @@ KCM.SimpleKCM {
     property alias cfg_compactIcon: compactIcon.text
     property alias cfg_closeOnLaunch: closeOnLaunch.checked
 
+    // Each preset sets the controls below; tweak anything afterwards.
+    readonly property var presets: [
+        { name: i18n("Modern"),     tileStyle: 0, colors: 0, slider: 0, columns: 2, height: 58, icon: 20, radius: 14, spacing: 8,  tint: 8,  borders: true,  thick: 6 },
+        { name: i18n("Breeze"),     tileStyle: 0, colors: 1, slider: 1, columns: 2, height: 50, icon: 22, radius: 5,  spacing: 6,  tint: 8,  borders: true,  thick: 6 },
+        { name: i18n("Windows 11"), tileStyle: 1, colors: 0, slider: 0, columns: 3, height: 50, icon: 18, radius: 6,  spacing: 10, tint: 10, borders: true,  thick: 4 },
+        { name: i18n("Minimal"),    tileStyle: 0, colors: 0, slider: 0, columns: 2, height: 52, icon: 20, radius: 26, spacing: 8,  tint: 6,  borders: false, thick: 4 }
+    ]
+    function applyPreset(i) {
+        const p = presets[i];
+        if (!p) return;
+        tileStyle.currentIndex = p.tileStyle;
+        tileColorMode.currentIndex = p.colors;
+        sliderStyle.currentIndex = p.slider;
+        columns.value = p.columns;
+        tileHeight.value = p.height;
+        iconSize.value = p.icon;
+        cornerRadius.value = p.radius;
+        spacing.value = p.spacing;
+        tileOpacity.value = p.tint;
+        showBorders.checked = p.borders;
+        sliderThickness.value = p.thick;
+        if (p.colors === 1) useCustomAccent.checked = false;   // Breeze follows the system accent
+    }
+
     Kirigami.FormLayout {
+        Kirigami.Separator { Kirigami.FormData.isSection: true; Kirigami.FormData.label: i18n("Theme") }
+
+        QQC2.ComboBox {
+            id: themePreset
+            Kirigami.FormData.label: i18n("Preset:")
+            model: page.presets.map(p => p.name)
+            onActivated: index => page.applyPreset(index)
+        }
+        QQC2.Label {
+            Layout.maximumWidth: Kirigami.Units.gridUnit * 22
+            wrapMode: Text.WordWrap
+            opacity: 0.7
+            font: Kirigami.Theme.smallFont
+            text: i18n("Picking a preset fills in the settings below. Breeze matches Plasma's default look: button-coloured tiles, a highlight border on hover and Breeze-style sliders. You can still change anything afterwards.")
+        }
+        QQC2.ComboBox {
+            id: tileColorMode
+            Kirigami.FormData.label: i18n("Tile colours:")
+            model: [i18n("Tinted, solid accent when on"), i18n("Breeze buttons, highlight when on")]
+        }
+        QQC2.ComboBox {
+            id: sliderStyle
+            Kirigami.FormData.label: i18n("Slider knob:")
+            model: [i18n("Accent dot"), i18n("Breeze")]
+        }
+
         Kirigami.Separator { Kirigami.FormData.isSection: true; Kirigami.FormData.label: i18n("Tiles") }
 
         QQC2.ComboBox {
@@ -49,6 +104,7 @@ KCM.SimpleKCM {
         }
         RowLayout {
             Kirigami.FormData.label: i18n("Tile background:")
+            enabled: tileColorMode.currentIndex === 0
             QQC2.Slider { id: tileOpacity; from: 0; to: 30; stepSize: 1; Layout.preferredWidth: Kirigami.Units.gridUnit * 10 }
             QQC2.Label { text: tileOpacity.value + " %" }
         }

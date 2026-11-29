@@ -15,7 +15,7 @@ Item {
     readonly property bool pill: cfg.tileStyle === 0
     readonly property bool on: !!info.active
     readonly property bool hasMore: !!info.settings || !!info.page
-    readonly property color fg: on ? qs.onAccent : Kirigami.Theme.textColor
+    readonly property color fg: on ? qs.activeFg : Kirigami.Theme.textColor
 
     visible: !!info.available || !cfg.hideUnavailable
     Layout.fillWidth: true
@@ -27,9 +27,11 @@ Item {
         width: parent.width
         height: tile.cfg.tileHeight
         radius: Math.min(tile.cfg.cornerRadius, height / 2)
-        color: tile.on ? tile.qs.accent : tile.qs.tileBg
+        color: tile.on ? tile.qs.activeBg : tile.qs.tileBg
         border.width: tile.cfg.showBorders ? 1 : 0
-        border.color: tile.on ? Qt.darker(tile.qs.accent, 1.12) : tile.qs.tileBorder
+        border.color: tile.on ? tile.qs.activeBorder
+                    : (mainArea.containsMouse || moreArea.containsMouse) ? tile.qs.hoverBorder : tile.qs.tileBorder
+        Behavior on border.color { ColorAnimation { duration: Kirigami.Units.shortDuration } }
         opacity: tile.info.available ? 1 : 0.4
         scale: mainArea.pressed ? 0.97 : 1
 
@@ -41,7 +43,7 @@ Item {
             anchors.fill: parent
             radius: parent.radius
             color: tile.fg
-            opacity: mainArea.containsMouse ? 0.07 : 0
+            opacity: mainArea.containsMouse && !tile.qs.breeze ? 0.07 : 0
             Behavior on opacity { NumberAnimation { duration: Kirigami.Units.shortDuration } }
         }
 

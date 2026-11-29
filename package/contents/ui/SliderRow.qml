@@ -69,10 +69,13 @@ RowLayout {
             width: 18
             height: 18
             radius: 9
-            color: row.qs.accent
-            border.width: 3
-            border.color: Kirigami.Theme.backgroundColor
-            scale: sl.pressed ? 1.2 : sl.hovered ? 1.1 : 1
+            // Modern: accent dot with a ring.  Breeze: button-coloured knob with a frame.
+            readonly property bool breezeKnob: row.cfg.sliderStyle === 1
+            color: breezeKnob ? row.qs.buttonBg : row.qs.accent
+            border.width: breezeKnob ? 1 : 3
+            border.color: breezeKnob ? ((sl.hovered || sl.pressed) ? row.qs.accent : row.qs.tileBorder)
+                                     : Kirigami.Theme.backgroundColor
+            scale: breezeKnob ? 1 : sl.pressed ? 1.2 : sl.hovered ? 1.1 : 1
             Behavior on scale { NumberAnimation { duration: 100; easing.type: Easing.OutCubic } }
         }
     }

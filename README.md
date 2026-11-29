@@ -57,6 +57,7 @@ Toggles, sliders, app shortcuts and your tray icons in one tidy, fully configura
 <td valign="top">
 
 ### 🎨 Make it yours
+- **Theme presets:** Modern, **Breeze** (matches Plasma's default look), Windows 11 and Minimal
 - Pill or Windows 11-style tiles
 - Columns, tile height, icon size, roundness, spacing, width
 - System or custom accent colour

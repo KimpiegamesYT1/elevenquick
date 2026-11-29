@@ -24,7 +24,7 @@ Item {
         radius: Math.min(sc.cfg.cornerRadius, height / 2)
         color: sc.qs.tileBg
         border.width: sc.cfg.showBorders ? 1 : 0
-        border.color: sc.qs.tileBorder
+        border.color: area.containsMouse ? sc.qs.hoverBorder : sc.qs.tileBorder
         scale: area.pressed ? 0.97 : 1
         Behavior on scale { NumberAnimation { duration: Kirigami.Units.shortDuration; easing.type: Easing.OutCubic } }
 
@@ -32,7 +32,7 @@ Item {
             anchors.fill: parent
             radius: parent.radius
             color: Kirigami.Theme.textColor
-            opacity: area.containsMouse ? 0.07 : 0
+            opacity: area.containsMouse && !sc.qs.breeze ? 0.07 : 0
             Behavior on opacity { NumberAnimation { duration: Kirigami.Units.shortDuration } }
         }
 
