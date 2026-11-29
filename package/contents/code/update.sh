@@ -11,22 +11,36 @@ current() {
     sed -n 's/.*"Version": *"\([^"]*\)".*/\1/p' "$DIR/metadata.json" | head -n1
 }
 
+# Prints the release JSON. Exit 0 = ok, 2 = no release yet, 1 = network problem.
 latest_json() {
-    curl -fsL --max-time 15 -H "Accept: application/vnd.github+json" \
-        "https://api.github.com/repos/$REPO/releases/latest"
+    out=$(curl -sL --max-time 15 -w '\n%{http_code}' -H "Accept: application/vnd.github+json" \
+        "https://api.github.com/repos/$REPO/releases/latest") || return 1
+    code=$(printf '%s' "$out" | tail -n1)
+    printf '%s' "$out" | sed '$d'
+    case "$code" in
+        200) return 0 ;;
+        404) return 2 ;;
+        *) return 1 ;;
+    esac
+}
+
+fail() {
+    if [ "$1" = 2 ]; then echo "error=No release has been published on GitHub yet"
+    else echo "error=Could not reach GitHub"; fi
+    exit 0
 }
 
 case "$1" in
     check)
         echo "current=$(current)"
-        j=$(latest_json) || { echo "error=Could not reach GitHub"; exit 0; }
+        j=$(latest_json); rc=$?; [ $rc = 0 ] || fail $rc
         tag=$(printf '%s' "$j" | sed -n 's/.*"tag_name": *"v\{0,1\}\([^"]*\)".*/\1/p' | head -n1)
         url=$(printf '%s' "$j" | grep -o '"browser_download_url": *"[^"]*\.plasmoid"' | head -n1 | sed 's/.*"\(http[^"]*\)"/\1/')
         echo "latest=$tag"
         echo "url=$url"
         echo "page=https://github.com/$REPO/releases/latest" ;;
     install)
-        j=$(latest_json) || { echo "error=Could not reach GitHub"; exit 0; }
+        j=$(latest_json); rc=$?; [ $rc = 0 ] || fail $rc
         url=$(printf '%s' "$j" | grep -o '"browser_download_url": *"[^"]*\.plasmoid"' | head -n1 | sed 's/.*"\(http[^"]*\)"/\1/')
         [ -n "$url" ] || { echo "error=The latest release has no .plasmoid file"; exit 0; }
         tmp=$(mktemp -d)
