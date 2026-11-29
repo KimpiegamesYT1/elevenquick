@@ -14,7 +14,7 @@ Item {
     readonly property var info: qs.tileInfo(key)
     readonly property bool pill: cfg.tileStyle === 0
     readonly property bool on: !!info.active
-    readonly property bool hasMore: !!info.settings
+    readonly property bool hasMore: !!info.settings || !!info.page
     readonly property color fg: on ? qs.onAccent : Kirigami.Theme.textColor
 
     visible: !!info.available || !cfg.hideUnavailable
@@ -81,7 +81,7 @@ Item {
                 anchors.fill: parent
                 hoverEnabled: true
                 cursorShape: Qt.PointingHandCursor
-                onClicked: tile.qs.openSettings(tile.info.settings)
+                onClicked: tile.qs.openMore(tile.info)
             }
         }
 

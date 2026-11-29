@@ -27,7 +27,9 @@ Toggles, sliders, app shortcuts and your tray icons in one tidy, fully configura
 - Power saver, Night light, Dark mode
 - Do not disturb, Microphone, Screenshot, Lock
 - Live status on each tile, e.g. your connection name
-- Arrow on each tile, or right-click it, opens its System Settings page
+- **Pick a Wi-Fi network** and connect right in the popup, password box included
+- **Connect Bluetooth devices** in the popup, and *Add device…* opens KDE's pairing wizard
+- Right-click any tile to open its System Settings page
 - Brightness and volume sliders, with scroll support
 - Tiles your PC can't use hide themselves, e.g. Wi-Fi on a desktop
 
@@ -135,6 +137,7 @@ kpackagetool6 -t Plasma/Applet -r com.github.flesheatingbug.elevenquick
 | Part | How |
 |---|---|
 | Toggles | `package/contents/code/eqs.sh`: one small, readable shell script |
+| Wi-Fi / Bluetooth pages | `package/contents/code/net.py`: `nmcli` and `bluetoothctl` |
 | System tray | `package/contents/code/tray.py`: talks to apps over D-Bus with `busctl`. Plasma 6 no longer gives widgets a tray service to use. |
 | App list | `package/contents/code/apps.py`: reads your installed `.desktop` files |
 | Updates | `package/contents/code/update.sh`: checks the latest GitHub release (no API, so no rate limit), installs with `kpackagetool6` |

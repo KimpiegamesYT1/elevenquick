@@ -126,6 +126,17 @@ PlasmoidItem {
     Timer { interval: 2500; repeat: true; running: root.expanded; triggeredOnStart: true; onTriggered: root.refresh() }
     Timer { interval: 20000; repeat: true; running: !root.expanded; triggeredOnStart: true; onTriggered: root.refresh() }
 
+    // ------------------------------------------------- popup sub-pages (wifi, bt)
+    property string page: ""
+    onExpandedChanged: if (!expanded) page = ""
+    readonly property string netHelper: decodeURIComponent(
+        Qt.resolvedUrl("../code/net.py").toString().replace(/^file:\/\//, ""))
+    function net(args, cb) { run("python3 " + q(netHelper) + " " + args, cb); }
+    function openMore(info) {
+        if (info.page) page = info.page;
+        else if (info.settings) openSettings(info.settings);
+    }
+
     // ---------------------------------------------------------------- actions
     function launch(cmd) {
         if (!cmd) return;
@@ -230,17 +241,18 @@ PlasmoidItem {
             const c = netType !== "";
             const kind = netType === "802-11-wireless" ? i18n("Wi-Fi") : netType === "802-3-ethernet" ? i18n("Ethernet") : i18n("Connected");
             return { label: c ? netName : i18n("Network"), sub: c ? kind : i18n("Not connected"), icon: netIcon,
-                     active: c, available: s.nethw === "1", settings: "kcm_networkmanagement" };
+                     active: c, available: s.nethw === "1", settings: "kcm_networkmanagement",
+                     page: s.wifihw === "1" ? "wifi" : "" };
         }
         case "wifi": {
             const on = s.wifi === "1";
             return { label: i18n("Wi-Fi"), sub: on && netType === "802-11-wireless" ? netName : onOff(on),
                      icon: on ? "network-wireless" : "network-wireless-disconnected",
-                     active: on, available: s.wifihw === "1", settings: "kcm_networkmanagement" };
+                     active: on, available: s.wifihw === "1", settings: "kcm_networkmanagement", page: "wifi" };
         }
         case "bluetooth":
             return { label: i18n("Bluetooth"), sub: onOff(s.bt === "1"), icon: "network-bluetooth",
-                     active: s.bt === "1", available: s.bthw === "1", settings: "kcm_bluetooth" };
+                     active: s.bt === "1", available: s.bthw === "1", settings: "kcm_bluetooth", page: "bluetooth" };
         case "airplane":
             return { label: i18n("Airplane mode"), sub: onOff(s.airplane === "1"), icon: "network-flightmode-on",
                      active: s.airplane === "1", available: s.airplanehw === "1", settings: "" };

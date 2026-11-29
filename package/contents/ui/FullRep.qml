@@ -10,7 +10,8 @@ Item {
     property var qs
     readonly property var cfg: Plasmoid.configuration
     readonly property int pad: Kirigami.Units.smallSpacing * 2
-    readonly property int h: content.implicitHeight + pad * 2
+    readonly property int h: (qs.page !== "" ? Math.max(content.implicitHeight, Kirigami.Units.gridUnit * 18)
+                                             : content.implicitHeight) + pad * 2
 
     Layout.minimumWidth: cfg.popupWidth
     Layout.preferredWidth: cfg.popupWidth
@@ -32,8 +33,27 @@ Item {
         }
     }
 
+    // Sub-page (Wi-Fi / Bluetooth) slides over the main page, same popup size.
+    Loader {
+        id: pageLoader
+        anchors { fill: parent; margins: full.pad }
+        active: full.qs.page !== ""
+        visible: active
+        sourceComponent: full.qs.page === "wifi" ? wifiPage : full.qs.page === "bluetooth" ? btPage : null
+        opacity: 0
+        onLoaded: { opacity = 0; slideIn.restart(); }
+        ParallelAnimation {
+            id: slideIn
+            NumberAnimation { target: pageLoader; property: "opacity"; to: 1; duration: Kirigami.Units.longDuration; easing.type: Easing.OutCubic }
+            NumberAnimation { target: pageLoader; property: "anchors.leftMargin"; from: full.pad + 30; to: full.pad; duration: Kirigami.Units.longDuration; easing.type: Easing.OutCubic }
+        }
+    }
+    Component { id: wifiPage; WifiPage { qs: full.qs } }
+    Component { id: btPage; BluetoothPage { qs: full.qs } }
+
     ColumnLayout {
         id: content
+        visible: full.qs.page === ""
         anchors { left: parent.left; right: parent.right; top: parent.top; margins: full.pad }
         spacing: full.cfg.spacing * 1.5
 
