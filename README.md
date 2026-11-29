@@ -142,13 +142,13 @@ kpackagetool6 -t Plasma/Applet -r com.github.flesheatingbug.elevenquick
 
 ## 🚢 Releasing (maintainer)
 
-Bump `Version` in `package/metadata.json`, then:
+Releases are automatic. Bump the version and push:
 
 ```sh
-sh make-release.sh
+sh make-release.sh 1.4.0
 ```
 
-This builds `elevenquick.plasmoid`, tags the commit and publishes a GitHub release. Installed widgets will pick it up.
+GitHub Actions (`.github/workflows/release.yml`) sees the new version in `package/metadata.json`, builds `elevenquick.plasmoid` and publishes the release. Installed widgets then offer the update from their popup.
 
 ## 📄 Licence
 
