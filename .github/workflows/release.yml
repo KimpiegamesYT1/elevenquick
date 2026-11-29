@@ -4,11 +4,6 @@ name: Release
 # version in package/metadata.json changes on main. Installed widgets then
 # offer the update from their popup.
 on:
-  push:
-    branches: [main]
-    paths:
-      - package/metadata.json
-      - .github/workflows/release.yml
   workflow_dispatch:
 
 permissions:
