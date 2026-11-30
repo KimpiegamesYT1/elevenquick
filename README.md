@@ -2,6 +2,8 @@
 
 # Eleven Quick Settings
 
+<p align="center"><a href="https://flesheatingbug.github.io/elevenquick/"><b>🌐 Website</b></a></p>
+
 **A sleek, modern quick settings panel and system tray for KDE Plasma 6**
 
 Toggles, sliders, app shortcuts and your tray icons in one tidy, fully configurable widget.
