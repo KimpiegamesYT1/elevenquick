@@ -1,34 +1,39 @@
-// System tray host: polls app tray icons through code/tray.py, splits them
-// into "shown" (next to the arrow) and "hidden" (inside the arrow box),
-// and forwards clicks / menus / scrolling to the apps.
+// System tray host. Keeps the list of app tray icons (StatusNotifierItems)
+// up to date from the watcher's D-Bus signals, splits them into "shown"
+// (in the panel) and "hidden" (inside the arrow box), and forwards clicks,
+// menus and scrolling to the apps. Runs in-process: no polling helpers.
 import QtQuick
 import org.kde.plasma.plasmoid
 import org.kde.plasma.core as PlasmaCore
 import org.kde.plasma.extras as PlasmaExtras
+import org.kde.plasma.workspace.dbus as DBus
+import "lib/util.js" as U
+import "backends"
 
 Item {
     id: tray
 
     property var qs
     readonly property var cfg: Plasmoid.configuration
-    readonly property string helper: decodeURIComponent(
-        Qt.resolvedUrl("../code/tray.py").toString().replace(/^file:\/\//, ""))
+    readonly property bool active: cfg.trayEnabled
+    readonly property string helperPath: U.localPath(Qt.resolvedUrl("../code/tray.py"))
 
-    property var items: ({})
+    readonly property string watcherSvc: "org.kde.StatusNotifierWatcher"
+
+    property var byKey: ({})          // key -> TrayItem
     property var shown: []
     property var hidden: []
     property Item menuAnchor: null
     property var currentMenu: null
-    property bool busy: false
 
     signal closeOverflow()
 
-    readonly property var modes: { try { return JSON.parse(cfg.trayModes || "{}"); } catch (e) { return {}; } }
+    readonly property var modes: U.parseMap(cfg.trayModes)
     readonly property int defMode: cfg.trayDefault
     readonly property bool showPassive: cfg.trayShowPassive
-    onModesChanged: recalc()
-    onDefModeChanged: recalc()
-    onShowPassiveChanged: recalc()
+    onModesChanged: recalcLater()
+    onDefModeChanged: recalcLater()
+    onShowPassiveChanged: recalcLater()
 
     readonly property int placement: {
         switch (Plasmoid.location) {
@@ -39,115 +44,211 @@ Item {
         }
     }
 
-    function py(args, cb) { qs.run("python3 " + qs.q(helper) + " " + args, cb); }
+    // -------------------------------------------------------- icon helper
+    property var goodNames: ({})
+    function goodName(n) { return goodNames[n] === true; }
+    function markGood(n) { goodNames[n] = true; }
+    function helper(args, cb) { qs.run("python3 -B " + U.q(helperPath) + " " + args, cb); }
 
-    function poll() {
-        if (busy) return;
-        busy = true;
-        py("list", out => {
-            busy = false;
-            let a;
-            try { a = JSON.parse(out); } catch (e) { return; }
-            if (!Array.isArray(a)) return;
-            const m = {};
-            a.forEach(it => m[it.key] = it);
-            items = m;
-            recalc();
+    // ------------------------------------------------------- item list
+    ListModel { id: entries }
+
+    Instantiator {
+        model: tray.active ? entries : null
+        delegate: TrayItem { host: tray }
+        onObjectAdded: (index, object) => {
+            const m = Object.assign({}, tray.byKey);
+            m[object.key] = object;
+            tray.byKey = m;
+        }
+        onObjectRemoved: (index, object) => {
+            const m = Object.assign({}, tray.byKey);
+            delete m[object.key];
+            tray.byKey = m;
+            tray.recalcLater();
+        }
+    }
+
+    function sync() {
+        if (!active)
+            return;
+        const r = DBus.SessionBus.asyncCall({
+            service: watcherSvc, path: "/StatusNotifierWatcher", iface: "org.freedesktop.DBus.Properties", member: "Get",
+            arguments: [new DBus.string(watcherSvc), new DBus.string("RegisteredStatusNotifierItems")]
+        });
+        r.finished.connect(() => {
+            if (r.isError)
+                return;
+            const want = (r.value || []).map(String).filter(s => s.length > 0);
+            for (let i = entries.count - 1; i >= 0; i--) {
+                if (want.indexOf(entries.get(i).entry) < 0)
+                    entries.remove(i);
+            }
+            const have = [];
+            for (let i = 0; i < entries.count; i++)
+                have.push(entries.get(i).entry);
+            want.forEach(e => { if (have.indexOf(e) < 0) entries.append({ entry: e }); });
         });
     }
 
-    Timer {
-        interval: 2000
-        repeat: true
-        running: tray.cfg.trayEnabled && tray.qs !== null
-        triggeredOnStart: true
-        onTriggered: tray.poll()
+    // Plasma's own tray is what normally registers a tray host. If it has been
+    // removed, register one so apps keep showing their icons.
+    function ensureHost() {
+        const r = DBus.SessionBus.asyncCall({
+            service: watcherSvc, path: "/StatusNotifierWatcher", iface: "org.freedesktop.DBus.Properties", member: "Get",
+            arguments: [new DBus.string(watcherSvc), new DBus.string("IsStatusNotifierHostRegistered")]
+        });
+        r.finished.connect(() => {
+            if (!r.isError && U.unwrap(r.value) === true)
+                return;
+            DBus.SessionBus.asyncCall({
+                service: watcherSvc, path: "/StatusNotifierWatcher", iface: watcherSvc, member: "RegisterStatusNotifierHost",
+                arguments: [new DBus.string("org.kde.plasmashell")]
+            });
+        });
     }
-    Component.onCompleted: if (qs) py("host")
 
-    function dataOf(k) { return items[k] || {}; }
-    function idOf(k) { const d = dataOf(k); return d.id || d.title || k; }
+    DBus.SignalWatcher {
+        id: watcherSignals
+        busType: DBus.BusType.Session
+        service: tray.watcherSvc
+        path: "/StatusNotifierWatcher"
+        iface: tray.watcherSvc
+        function dbusStatusNotifierItemRegistered() { syncTimer.restart(); }
+        function dbusStatusNotifierItemUnregistered() { syncTimer.restart(); }
+    }
+    DBus.DBusServiceWatcher {
+        busType: DBus.BusType.Session
+        watchedService: tray.watcherSvc
+        onRegisteredChanged: if (registered && tray.active) { tray.ensureHost(); syncTimer.restart(); }
+    }
+    Timer { id: syncTimer; interval: 100; onTriggered: tray.sync() }
+    // Safety net in case a signal was missed; a single in-process call.
+    Timer { interval: 30000; repeat: true; running: tray.active; onTriggered: tray.sync() }
+
+    onActiveChanged: if (active) { ensureHost(); sync(); } else entries.clear()
+    Component.onCompleted: {
+        watcherSignals.enabled = true;
+        if (active) { ensureHost(); sync(); }
+    }
+
+    // --------------------------------------------------------- shown/hidden
+    function itemChanged() { recalcLater(); }
+    function recalcLater() { recalcTimer.restart(); }
+    Timer { id: recalcTimer; interval: 30; onTriggered: tray.recalc() }
+
+    function dataOf(k) { return byKey[k] || null; }
+    function idOf(k) { const d = dataOf(k); return d ? (d.itemId || d.title || k) : k; }
     function modeOf(id) { return modes[id] || ["auto", "shown", "hidden"][defMode] || "auto"; }
 
     function recalc() {
         const sh = [], hi = [];
-        let known = {};
-        try { known = JSON.parse(cfg.trayKnown || "{}"); } catch (e) { known = {}; }
+        const known = U.parseMap(cfg.trayKnown);
         let knownChanged = false;
 
-        const keys = Object.keys(items);
+        const keys = Object.keys(byKey).filter(k => byKey[k].loaded);
         keys.sort((a, b) => idOf(a).localeCompare(idOf(b)));
         keys.forEach(k => {
-            const d = dataOf(k);
+            const d = byKey[k];
             const id = idOf(k);
-            if (known[id] === undefined) { known[id] = d.title || id; knownChanged = true; }
+            if (known[id] === undefined || (d.title && known[id] !== d.title && known[id] === id)) {
+                known[id] = d.title || id;
+                knownChanged = true;
+            }
             const m = modeOf(id);
             const passive = d.status === "Passive";
             const visible = m === "shown" || (m === "auto" && d.status === "NeedsAttention");
-            if (visible) sh.push(k);
-            else if (!passive || showPassive || m === "hidden") hi.push(k);
+            if (visible)
+                sh.push(k);
+            else if (!passive || showPassive || m === "hidden")
+                hi.push(k);
         });
 
-        if (JSON.stringify(sh) !== JSON.stringify(shown)) shown = sh;
-        if (JSON.stringify(hi) !== JSON.stringify(hidden)) hidden = hi;
-        if (knownChanged) cfg.trayKnown = JSON.stringify(known);
+        if (JSON.stringify(sh) !== JSON.stringify(shown))
+            shown = sh;
+        if (JSON.stringify(hi) !== JSON.stringify(hidden))
+            hidden = hi;
+        if (knownChanged)
+            cfg.trayKnown = JSON.stringify(known);
     }
+
+    // Drag and drop between the panel and the arrow box.
+    readonly property string dragMime: "application/x-elevenquick-tray"
+    property string dragging: ""      // key of the icon being dragged, or ""
+    function pin(k) { if (k) setMode(idOf(k), "shown"); }
+    // Back to the default, unless the default is "always show": then hide it.
+    function unpin(k) { if (k) setMode(idOf(k), defMode === 1 ? "hidden" : "default"); }
 
     function setMode(id, mode) {
         const m = Object.assign({}, modes);
-        if (!mode || mode === "default") delete m[id]; else m[id] = mode;
+        if (!mode || mode === "default")
+            delete m[id];
+        else
+            m[id] = mode;
         cfg.trayModes = JSON.stringify(m);
     }
 
     // ------------------------------------------------------------- actions
-    function centre(item) { return item.mapToGlobal(item.width / 2, item.height / 2); }
-    function target(k) { const d = dataOf(k); return qs.q(d.service) + " " + qs.q(d.path); }
-    function xy(item) { const p = centre(item); return Math.round(p.x) + " " + Math.round(p.y); }
+    function xy(item) {
+        const p = item.mapToGlobal(item.width / 2, item.height / 2);
+        return [Math.round(p.x), Math.round(p.y)];
+    }
     function anchorFor(item) { return (item.inPopup && menuAnchor) ? menuAnchor : item; }
 
     function activate(k, item) {
         const d = dataOf(k);
-        if (d.isMenu && d.menu) { contextMenu(k, item); return; }
+        if (!d)
+            return;
+        if (d.isMenu && d.menu) {
+            contextMenu(k, item);
+            return;
+        }
         const anchor = anchorFor(item);
-        py("activate " + target(k) + " " + xy(item), out => {
-            if (out.trim() !== "ok") contextMenu(k, anchor);
-        });
+        const p = xy(item);
+        d.activate(p[0], p[1], ok => { if (!ok) contextMenu(k, anchor); });
     }
 
-    function secondaryActivate(k, item) { py("secondary " + target(k) + " " + xy(item)); }
+    function secondaryActivate(k, item) {
+        const d = dataOf(k);
+        if (d) { const p = xy(item); d.secondaryActivate(p[0], p[1]); }
+    }
 
     function scroll(k, delta, horizontal) {
-        py("scroll " + target(k) + " " + Math.round(delta) + " " + (horizontal ? "horizontal" : "vertical"));
+        const d = dataOf(k);
+        if (d)
+            d.scroll(Math.round(delta), horizontal ? "horizontal" : "vertical");
     }
 
     function contextMenu(k, item) {
         const d = dataOf(k);
+        if (!d)
+            return;
         const anchor = anchorFor(item);
-        if (item.inPopup) closeOverflow();
+        if (item.inPopup)
+            closeOverflow();
         if (d.menu) {
-            py("menu " + qs.q(d.service) + " " + qs.q(d.menu), out => {
-                let t = [];
-                try { t = JSON.parse(out); } catch (e) {}
-                if (Array.isArray(t) && t.length) showMenu(t, k, anchor);
-            });
+            d.loadMenu(tree => { if (tree.length) showMenu(tree, d, anchor); });
         } else {
-            py("context " + target(k) + " " + xy(anchor));
+            const p = xy(anchor);
+            d.contextMenu(p[0], p[1]);
         }
     }
 
     Component { id: menuComp; PlasmaExtras.Menu { placement: tray.placement } }
     Component { id: itemComp; PlasmaExtras.MenuItem {} }
 
-    function showMenu(tree, k, anchor) {
-        if (currentMenu) { currentMenu.destroy(); currentMenu = null; }
+    function showMenu(tree, d, anchor) {
+        if (currentMenu) {
+            currentMenu.destroy();
+            currentMenu = null;
+        }
         const m = menuComp.createObject(tray, { visualParent: anchor });
-        build(m, tree, k);
+        build(m, tree, d);
         currentMenu = m;
         m.openRelative();
     }
 
-    function build(menu, nodes, k) {
-        const d = dataOf(k);
+    function build(menu, nodes, d) {
         nodes.forEach(n => {
             if (n.type === "separator") {
                 menu.addMenuItem(itemComp.createObject(menu, { separator: true }));
@@ -161,12 +262,12 @@ Item {
                 checked: n.checked
             });
             menu.addMenuItem(mi);
-            if (n.children && n.children.length) {
+            if (n.children.length) {
                 const sub = menuComp.createObject(menu, { visualParent: mi.action });
-                build(sub, n.children, k);
+                build(sub, n.children, d);
             } else {
-                const id = n.id, svc = d.service, mp = d.menu;
-                mi.clicked.connect(() => tray.py("event " + qs.q(svc) + " " + qs.q(mp) + " " + id));
+                const id = n.id;
+                mi.clicked.connect(() => d.menuEvent(id));
             }
         });
     }

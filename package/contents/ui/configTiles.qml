@@ -19,7 +19,7 @@ KCM.SimpleKCM {
         { key: "wifi",       name: i18n("Wi-Fi"),            icon: "network-wireless" },
         { key: "bluetooth",  name: i18n("Bluetooth"),        icon: "network-bluetooth" },
         { key: "airplane",   name: i18n("Airplane mode"),    icon: "network-flightmode-on" },
-        { key: "saver",      name: i18n("Power saver"),      icon: "battery-profile-powersave" },
+        { key: "saver",      name: i18n("Power & battery"),  icon: "battery-profile-balanced" },
         { key: "nightlight", name: i18n("Night light"),      icon: "redshift-status-on" },
         { key: "darkmode",   name: i18n("Dark mode"),        icon: "weather-clear-night" },
         { key: "dnd",        name: i18n("Do not disturb"),   icon: "notifications-disabled" },

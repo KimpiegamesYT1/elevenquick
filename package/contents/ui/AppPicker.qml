@@ -46,7 +46,7 @@ QQC2.Dialog {
         search.forceActiveFocus();
         if (apps.length === 0 && !loading) {
             loading = true;
-            exec.connectSource("python3 '" + script.replace(/'/g, "'\\''") + "'");
+            exec.connectSource("python3 -B '" + script.replace(/'/g, "'\\''") + "'");
         }
     }
 

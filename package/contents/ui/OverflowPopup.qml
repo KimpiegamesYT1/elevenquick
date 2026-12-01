@@ -23,6 +23,23 @@ PlasmaCore.Dialog {
         width: implicitWidth
         height: implicitHeight
 
+        // Drop a pinned panel icon in here to unpin it.
+        DropArea {
+            id: boxDrop
+            anchors.fill: parent
+            keys: [dlg.tray.dragMime]
+            onDropped: drop => {
+                dlg.tray.unpin(drop.getDataAsString(dlg.tray.dragMime));
+                drop.accept(Qt.MoveAction);
+            }
+        }
+        Rectangle {
+            anchors.fill: parent
+            radius: 6
+            color: Kirigami.Theme.highlightColor
+            opacity: boxDrop.containsDrag ? 0.15 : 0
+        }
+
         // Close the box when an app menu opens from it (the menu anchors to the arrow).
         Connections {
             target: dlg.tray

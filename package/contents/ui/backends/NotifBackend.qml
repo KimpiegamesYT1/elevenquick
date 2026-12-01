@@ -4,6 +4,7 @@ import org.kde.notificationmanager as NotificationManager
 
 Item {
     id: nb
+
     property int tick: 0
 
     NotificationManager.Settings {
@@ -11,12 +12,12 @@ Item {
         Component.onCompleted: if ("live" in settings) settings.live = true
     }
 
-    readonly property bool active: {
+    readonly property bool timed: {
         nb.tick;
         const d = settings.notificationsInhibitedUntil;
-        const timed = !!d && !isNaN(d) && d > new Date();
-        return timed || !!settings.notificationsInhibitedByApplication;
+        return !!d && !isNaN(d) && d > new Date();
     }
+    readonly property bool active: timed || !!settings.notificationsInhibitedByApplication
 
     function toggle() {
         if (active) {
@@ -31,5 +32,6 @@ Item {
         nb.tick++;
     }
 
-    Timer { interval: 4000; running: true; repeat: true; onTriggered: nb.tick++ }
+    // A timed "Do not disturb" ends on its own; re-check only while one is set.
+    Timer { interval: 30000; repeat: true; running: nb.timed; onTriggered: nb.tick++ }
 }

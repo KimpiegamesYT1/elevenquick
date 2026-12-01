@@ -66,7 +66,7 @@ KCM.SimpleKCM {
             Layout.fillWidth: true
             wrapMode: Text.WordWrap
             text: knownIds.length > 0
-                  ? i18n("Choose where each app's icon goes. You can also pin an icon from the arrow box with its little pin button.")
+                  ? i18n("Choose where each app's icon goes. You can also drag icons between the panel and the arrow box, or pin one with its little pin button.")
                   : i18n("No tray apps seen yet. Apps appear here once they have shown a tray icon.")
         }
 

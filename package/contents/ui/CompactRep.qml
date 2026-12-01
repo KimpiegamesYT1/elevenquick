@@ -40,6 +40,26 @@ Item {
     Layout.minimumHeight: vertical ? layout.implicitHeight : 0
     Layout.preferredHeight: Layout.minimumHeight
 
+    // Drop an icon from the arrow box anywhere on the widget to pin it.
+    DropArea {
+        id: panelDrop
+        anchors.fill: parent
+        enabled: compact.trayOn
+        keys: [compact.tray.dragMime]
+        onDropped: drop => {
+            compact.tray.pin(drop.getDataAsString(compact.tray.dragMime));
+            drop.accept(Qt.MoveAction);
+        }
+    }
+    Rectangle {
+        anchors.fill: parent
+        anchors.margins: 2
+        radius: 6
+        color: Kirigami.Theme.highlightColor
+        opacity: panelDrop.containsDrag ? 0.18 : 0
+        Behavior on opacity { NumberAnimation { duration: Kirigami.Units.shortDuration } }
+    }
+
     GridLayout {
         id: layout
         anchors.centerIn: parent
@@ -50,7 +70,8 @@ Item {
         // ---- Overflow arrow ----------------------------------------------
         Item {
             id: arrowBtn
-            visible: compact.trayOn && compact.tray.hidden.length > 0
+            // Also shown during a drag, so there is always somewhere to drop to unpin.
+            visible: compact.trayOn && (compact.tray.hidden.length > 0 || compact.tray.dragging !== "")
             implicitWidth: compact.vertical ? compact.thickness : Math.round(compact.iconSize * 0.9)
             implicitHeight: compact.vertical ? Math.round(compact.iconSize * 0.9) : compact.thickness
             property bool wasOpen: false
@@ -60,9 +81,19 @@ Item {
                 anchors.fill: parent
                 anchors.margins: 2
                 radius: 5
-                color: Kirigami.Theme.textColor
-                opacity: overflow.visible ? 0.14 : arrowMa.containsMouse ? 0.08 : 0
+                color: arrowDrop.containsDrag ? Kirigami.Theme.highlightColor : Kirigami.Theme.textColor
+                opacity: arrowDrop.containsDrag ? 0.3 : overflow.visible ? 0.14 : arrowMa.containsMouse ? 0.08 : 0
                 Behavior on opacity { NumberAnimation { duration: Kirigami.Units.shortDuration } }
+            }
+            // Drop a pinned icon on the arrow to put it back in the box.
+            DropArea {
+                id: arrowDrop
+                anchors.fill: parent
+                keys: [compact.tray.dragMime]
+                onDropped: drop => {
+                    compact.tray.unpin(drop.getDataAsString(compact.tray.dragMime));
+                    drop.accept(Qt.MoveAction);
+                }
             }
             Kirigami.Icon {
                 anchors.centerIn: parent

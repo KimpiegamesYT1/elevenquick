@@ -15,12 +15,26 @@ Item {
     signal pinClicked()
 
     readonly property var d: tray.dataOf(source)
-    readonly property bool attention: d.status === "NeedsAttention"
-    readonly property string normalIcon: d.icon || "application-x-executable"
-    readonly property string attentionIcon: d.attention || normalIcon
+    readonly property bool attention: !!d && d.status === "NeedsAttention"
+    readonly property string normalIcon: (d && d.icon) || "application-x-executable"
+    readonly property string attentionIcon: (d && d.attention) || normalIcon
 
     implicitWidth: iconSize + Kirigami.Units.smallSpacing * (inPopup ? 3 : 2)
     implicitHeight: implicitWidth
+
+    // Drag the icon between the panel and the arrow box to pin or unpin it.
+    // A real (system) drag, so it can cross from the popup window to the panel.
+    Drag.dragType: Drag.Automatic
+    Drag.active: ma.drag.active
+    Drag.supportedActions: Qt.MoveAction
+    Drag.keys: [tray.dragMime]
+    Drag.mimeData: ({ [tray.dragMime]: ti.source })
+    Drag.hotSpot.x: width / 2
+    Drag.hotSpot.y: height / 2
+    Drag.onDragStarted: tray.dragging = ti.source
+    Drag.onDragFinished: tray.dragging = ""
+    Item { id: dragProxy }
+    opacity: tray.dragging === source ? 0.4 : 1
 
     Rectangle {
         anchors.fill: parent
@@ -50,15 +64,22 @@ Item {
 
     PlasmaCore.ToolTipArea {
         anchors.fill: parent
-        mainText: ti.d.tip || ti.d.title || ""
-        subText: ti.d.sub || ""
-        textFormat: Text.AutoText
+        mainText: ti.d ? (ti.d.tip || ti.d.title || "") : ""
+        subText: ti.d ? ti.d.sub : ""
+        textFormat: Text.PlainText
 
         MouseArea {
             id: ma
             anchors.fill: parent
             hoverEnabled: true
             acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
+            drag.target: dragProxy
+            onPressed: mouse => {
+                if (mouse.button === Qt.LeftButton)
+                    icon.grabToImage(r => ti.Drag.imageSource = r.url);
+            }
+            onReleased: { dragProxy.x = 0; dragProxy.y = 0; }
+            onContainsMouseChanged: if (containsMouse && ti.d) ti.d.loadTip()
             onClicked: mouse => {
                 if (mouse.button === Qt.RightButton) {
                     ti.tray.contextMenu(ti.source, ti);

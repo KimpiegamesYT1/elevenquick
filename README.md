@@ -1,159 +1,130 @@
 <div align="center">
 
-# Eleven Quick Settings
+<img src="docs/art/banner.svg" alt="Eleven Quick Settings: a quick settings popup for KDE Plasma 6" width="100%">
 
-<p align="center"><a href="https://flesheatingbug.github.io/elevenquick/"><b>🌐 Website</b></a></p>
+**A modern quick settings panel and system tray for KDE Plasma 6**
 
-**A sleek, modern quick settings panel and system tray for KDE Plasma 6**
-
-Toggles, sliders, app shortcuts and your tray icons in one tidy, fully configurable widget.
-
-![Plasma 6](https://img.shields.io/badge/KDE%20Plasma-6-1d99f3?logo=kde&logoColor=white)
+![Plasma 6.2+](https://img.shields.io/badge/KDE%20Plasma-6.2%2B-1d99f3?logo=kde&logoColor=white)
 ![License](https://img.shields.io/badge/license-GPL--2.0--or--later-blue)
-![Release](https://img.shields.io/github/v/release/flesheatingbug/elevenquick)
-
-<img src="docs/hero.png" alt="Eleven Quick Settings popup and system tray" width="820">
+![Fork](https://img.shields.io/badge/fork%20of-flesheatingbug%2Felevenquick-555)
 
 </div>
 
 ---
 
-## ✨ Features
-
-<table>
-<tr>
-<td width="50%" valign="top">
-
-### ⚡ Quick settings
-- Network, Wi-Fi, Bluetooth, Airplane mode
-- Power saver, Night light, Dark mode
-- Do not disturb, Microphone, Screenshot, Lock
-- Live status on each tile, e.g. your connection name
-- **Pick a Wi-Fi network** and connect right in the popup, password box included
-- **Connect Bluetooth devices** in the popup, and *Add device…* opens KDE's pairing wizard
-- Right-click any tile to open its System Settings page
-- Brightness and volume sliders, with scroll support
-- Tiles your PC can't use hide themselves, e.g. Wi-Fi on a desktop
-
-</td>
-<td width="50%" valign="top">
-
-### 🧩 System tray
-- App tray icons (Bitwarden, Steam, Discord, KDE Connect and so on) right in the panel
-- Icons you don't pin hide behind a neat **overflow arrow**
-- Pin an icon with one click from the arrow box
-- Per-app: *Show*, *Only when it needs attention*, or *Hide*
-- Left-click, right-click menus, middle-click and scrolling all go to the app
-- Icons pulse when an app needs your attention
-
-</td>
-</tr>
-<tr>
-<td valign="top">
-
-### 🚀 Shortcuts and custom tiles
-- App shortcut grid: pick apps from a **searchable list**
-- Custom toggle tiles with on, off and state commands (VPNs, services, Docker stacks…)
-
-</td>
-<td valign="top">
-
-### 🎨 Make it yours
-- **Theme presets:** Modern, **Breeze** (matches Plasma's default look), Windows 11 and Minimal
-- Pill or Windows 11-style tiles
-- Columns, tile height, icon size, roundness, spacing, width
-- System or custom accent colour
-- **Built-in updater**: update from inside the widget
-
-</td>
-</tr>
-</table>
-
-## 📸 Screenshots
-
-<div align="center">
-
-| Quick settings | System tray overflow |
-|:---:|:---:|
-| <img src="docs/popup.png" width="400"> | <img src="docs/tray.png" width="400"> |
-
-<img src="docs/settings.png" alt="Settings" width="700">
-
-</div>
-
 ## 📦 Install
 
-**Option 1: release file (easiest)**
-
-1. Download **[elevenquick.plasmoid](https://github.com/flesheatingbug/elevenquick/raw/main/releases/elevenquick.plasmoid)** (always the latest version).
-2. Run:
-   ```sh
-   kpackagetool6 -t Plasma/Applet -i elevenquick.plasmoid
-   ```
-3. Right-click your panel → **Add Widgets** → **Eleven Quick Settings**.
-
-**Option 2: from source**
+Paste this in a terminal:
 
 ```sh
-git clone https://github.com/flesheatingbug/elevenquick
+curl -fsSL https://raw.githubusercontent.com/KimpiegamesYT1/elevenquick/main/install.sh | sh
+```
+
+That's it. The installer:
+
+1. downloads the latest release and checks its SHA-256,
+2. installs it for your user (or updates it if it's already there),
+3. puts it on your panel,
+4. restarts Plasma when that's needed to load an update.
+
+After that the widget keeps itself up to date: when a new version is out, a banner shows at the bottom of the popup. Click **Update**, then **Restart**.
+
+<details>
+<summary><b>Other ways to install and remove</b></summary>
+
+**From a checkout**
+
+```sh
+git clone https://github.com/KimpiegamesYT1/elevenquick
 cd elevenquick
 sh install.sh
 ```
 
-> 💡 This widget can replace Plasma's own System Tray. If you keep both, app icons show up twice. Either remove Plasma's tray, or keep it just for the clipboard and notifications and hide its app entries (System Tray settings → Entries).
+**Options**: add them after `sh`, e.g. `... | sh -s -- --no-panel`
 
-### Requirements
+| Option | What it does |
+|---|---|
+| `--no-panel` | Install only; don't add it to a panel |
+| `--no-restart` | Don't restart Plasma after an update |
+| `--uninstall` | Take it off your panels and remove it |
 
-Plasma 6 (brightness needs Plasma 6.2+). It uses tools CachyOS and Arch already ship:
-`python3`, `busctl`, `curl`, `nmcli`, `bluetoothctl`, `powerprofilesctl`, `wpctl`, `spectacle`.
-If one is missing, its tile just hides.
-
-## 🔄 Updating
-
-When a new version comes out, a banner appears at the bottom of the popup. Click **Update**, then **Restart**.
-You can also go to *Configure → Updates* to check now or turn off automatic checks.
-
-To update by hand:
+**Uninstall**
 
 ```sh
-git pull && sh install.sh
-rm -rf ~/.cache/plasmashell/qmlcache && systemctl --user restart plasma-plasmashell
+curl -fsSL https://raw.githubusercontent.com/KimpiegamesYT1/elevenquick/main/install.sh | sh -s -- --uninstall
 ```
 
-### Uninstall
+</details>
 
-```sh
-kpackagetool6 -t Plasma/Applet -r com.github.flesheatingbug.elevenquick
-```
+> 💡 The widget has its own system tray. If you also keep Plasma's System Tray, app icons show up twice. Remove that one, or hide its app entries (System Tray settings → Entries).
+
+**Requirements:** Plasma 6.2 or newer. Everything is read live through Plasma's own modules (NetworkManager, Bluetooth, audio, brightness, battery) and D-Bus, so there's nothing extra to install. `curl` is used for installing and updating, `python3` for tray icons that come as raw images, and `spectacle` for the screenshot tile. A tile whose feature your PC doesn't have hides itself.
+
+## ✨ What it does
+
+<img src="docs/art/features.svg" alt="Wi-Fi and VPN page, power and battery page, and the system tray" width="100%">
+
+### ⚡ Quick settings
+- Wi-Fi, Bluetooth, Airplane mode, Night light, Dark mode, Do not disturb, Microphone, Screenshot, Lock
+- Tiles with more to show open a page; plain on/off tiles just switch. Right-click any tile for its System Settings page
+- Brightness and volume sliders: drag, scroll, or use your keyboard keys and watch them glide
+
+### 📶 Wi-Fi & VPN
+- Pick a network and connect in the popup, password box included
+- A scan bar shows while it looks for networks
+- Your VPN and WireGuard profiles sit at the bottom: folded away until you need them, with the connected one always in view
+- With only Wi-Fi in use, the Network and Wi-Fi tiles merge into one wide tile
+
+### 🔋 Power & battery
+- Battery level, charge state, time left and **live power draw in watts**
+- Power saver / Balanced / Performance in a colour-coded switch (green, accent, orange) with a smooth sliding animation
+- The tile lights up when you're not on Balanced, so you can see it at a glance
+
+### 🧩 System tray
+- App tray icons (Steam, Discord, KDE Connect and so on) right in the panel
+- **Drag icons** between the panel and the arrow box to pin or unpin them
+- Per app: *Show*, *Only when it needs attention*, or *Hide*
+- Clicks, menus, middle-click and scrolling all go to the app
+
+### 🎨 Make it yours
+- Theme presets: Modern, Breeze, Windows 11 and Minimal
+- Columns, tile height, icon size, roundness, spacing, width, accent colour
+- App shortcut grid and custom tiles that run your own commands (VPNs, services, Docker…)
 
 ## 🛠️ Custom tile examples
 
 | Name | On | Off | State check |
 |---|---|---|---|
-| VPN | `nmcli con up MyVPN` | `nmcli con down MyVPN` | `nmcli -t con show --active \| grep -q MyVPN` |
 | Syncthing | `systemctl --user start syncthing` | `systemctl --user stop syncthing` | `systemctl --user is-active syncthing` |
 | Caffeine | `systemd-inhibit --what=idle sleep infinity &` | `pkill -f "systemd-inhibit --what=idle"` | `pgrep -f "systemd-inhibit --what=idle"` |
-| Cachy Update *(action)* | `cachy-update` | | |
+| Docker stack | `docker compose -f ~/stack.yml up -d` | `docker compose -f ~/stack.yml down` | `docker compose -f ~/stack.yml ps -q \| grep -q .` |
 
 ## ⚙️ How it works
 
-| Part | How |
+| Part | Where |
 |---|---|
-| Toggles | `package/contents/code/eqs.sh`: one small, readable shell script |
-| Wi-Fi / Bluetooth pages | `package/contents/code/net.py`: `nmcli` and `bluetoothctl` |
-| System tray | `package/contents/code/tray.py`: talks to apps over D-Bus with `busctl`. Plasma 6 no longer gives widgets a tray service to use. |
-| App list | `package/contents/code/apps.py`: reads your installed `.desktop` files |
-| Updates | `package/contents/code/update.sh`: checks the latest GitHub release (no API, so no rate limit), installs with `kpackagetool6` |
-| Volume / mic | Plasma's own audio module, with `wpctl` as a fallback |
+| Tiles, sliders, battery | `package/contents/ui/backends/`: Plasma's own modules plus D-Bus (UPower, power-profiles-daemon). Everything updates on change; nothing polls in the background |
+| Popup pages | `WifiPage.qml`, `BluetoothPage.qml`, `PowerPage.qml` |
+| System tray | `TrayModel.qml` talks to apps over D-Bus inside the widget; `code/tray.py` only helps with raw-image icons and Electron apps |
+| Actions & fallbacks | `code/eqs.sh` |
+| Updates | `code/update.sh` reads `releases/latest.json` from this repo, checks the SHA-256 and installs with `kpackagetool6` |
 
-## 🚢 Releasing (maintainer)
+**Releasing (maintainer):** `sh make-release.sh 2.1.0` bumps the version, builds `releases/elevenquick.plasmoid`, writes `releases/latest.json` and pushes. Installed widgets offer the update from their popup.
 
-```sh
-sh make-release.sh 1.4.0
-```
+## 🍴 About this fork
 
-This bumps the version, builds `releases/elevenquick.plasmoid`, updates `releases/latest.json` and pushes. Installed widgets offer the update from their popup. To also make an entry on the GitHub Releases page, run the **Release** workflow from the Actions tab.
+This is a fork of **[flesheatingbug/elevenquick](https://github.com/flesheatingbug/elevenquick)**. The original design and most of the code are theirs. Many thanks! It's released under the GPL-2.0-or-later, which allows forks like this one as long as they stay under the same licence and credit the original.
+
+Changes in this fork (v2.0):
+- Automatic one-line installer that also places the widget on your panel
+- Power & battery page with live watts and an animated, colour-coded power-mode switch
+- VPN / WireGuard profiles on the Wi-Fi page, folding away dynamically
+- Wi-Fi scan bar, and tiles open their page on click
+- Drag-and-drop pinning for tray icons
+- Restyled sliders, merged Network/Wi-Fi tile, and fixes such as sliders disappearing after a Plasma restart
+- Updates come from this repository
 
 ## 📄 Licence
 
-GPL-2.0-or-later
+GPL-2.0-or-later. See [LICENSE](LICENSE).
+Original work © flesheatingbug, changes © KimpiegamesYT1.

@@ -1,4 +1,6 @@
-// Wi-Fi network list inside the popup: pick a network and connect on the spot.
+// Wi-Fi networks inside the popup, straight from Plasma's NetworkManager
+// module: the list updates live, connecting goes through NetworkManager
+// (the password is handed over in-process, never on a command line).
 import QtQuick
 import QtQuick.Layouts
 import org.kde.plasma.plasmoid
@@ -9,84 +11,59 @@ ColumnLayout {
     id: pg
 
     property var qs
-    readonly property var cfg: Plasmoid.configuration
-    readonly property bool on: qs.st.wifi === "1"
+    readonly property var nw: qs.nw
+    readonly property bool on: qs.wifiOn
 
-    property var nets: qs.wifiCache   // last list, shown instantly while refreshing
-    property bool scanning: false
-    property bool loadedOnce: false
-    property string selected: ""   // expanded row
-    property string busySsid: ""
+    property string selected: ""   // expanded row (unique name)
     property string askPw: ""      // row showing the password box
     property string error: ""
+    property int shownCount: 0
 
     spacing: Kirigami.Units.smallSpacing
 
-    function load(rescan) {
-        if (scanning || !on) return;
-        scanning = true;
-        qs.net("wifi-list" + (rescan ? " rescan" : ""), out => {
-            scanning = false;
-            loadedOnce = true;
-            try { const a = JSON.parse(out); if (Array.isArray(a)) { nets = a; qs.wifiCache = a; } } catch (e) {}
-        });
-    }
-
-    // Open instantly from what's known, then pick up background scan results.
-    function scan() {
-        load(true);
-        followUp1.restart();
-        followUp2.restart();
-    }
-    Timer { id: followUp1; interval: 2500; onTriggered: pg.load(false) }
-    Timer { id: followUp2; interval: 6000; onTriggered: pg.load(false) }
-
-    function b64(s) {
-        try { return Qt.btoa(unescape(encodeURIComponent(s))); } catch (e) { return Qt.btoa(s); }
-    }
-
-    function connect(n, pw) {
-        error = "";
-        busySsid = n.ssid;
-        qs.net("wifi-connect " + qs.q(n.ssid) + (pw ? " " + qs.q(b64(pw)) : ""), out => {
-            busySsid = "";
-            const r = out.trim();
-            if (r === "ok") {
-                askPw = ""; selected = "";
-                qs.refresh(); load(false);
-            } else if (r === "needpw") {
-                askPw = n.ssid; selected = n.ssid;
-            } else {
-                error = r.replace(/^error=/, "") || i18n("Could not connect");
+    function recount() { countTimer.restart(); }
+    Timer {
+        id: countTimer
+        interval: 30
+        onTriggered: {
+            let n = 0;
+            for (let i = 0; i < rows.count; i++) {
+                const r = rows.itemAt(i);
+                if (r && r.wanted) n++;
             }
-        });
+            pg.shownCount = n;
+        }
     }
 
-    function disconnect(n) {
-        error = "";
-        busySsid = n.ssid;
-        qs.net("wifi-disconnect", out => {
-            busySsid = "";
-            if (out.trim() !== "ok") error = out.trim().replace(/^error=/, "");
-            qs.refresh(); load(false);
-        });
+    Connections {
+        target: pg.nw
+        function onActivationFailed(path, message) {
+            pg.error = message || i18n("Could not connect");
+        }
     }
 
-    function forget(n) {
-        qs.net("wifi-forget " + qs.q(n.ssid), () => { selected = ""; load(false); });
-    }
+    // NetworkManager rate-limits scans (and Plasma skips a scan that came
+    // too soon after the last one), so "scanning" can stay false or flip
+    // back almost at once. Show the bar for a moment on every request anyway.
+    function scan() { nw.rescan(); scanHold.restart(); }
+    Timer { id: scanHold; interval: 2500 }
+    readonly property bool scanning: on && (nw.scanning || scanHold.running)
 
-    onOnChanged: if (on) scan(); else nets = []
-    Component.onCompleted: scan()
-    Timer { interval: 8000; repeat: true; running: pg.on && pg.visible; onTriggered: pg.load(false) }
+    Component.onCompleted: if (on) scan()
+    onOnChanged: if (on) scan()
 
     PageHeader {
         Layout.fillWidth: true
         title: i18n("Wi-Fi")
-        busy: pg.scanning || followUp2.running
         checked: pg.on
         onBack: pg.qs.page = ""
         onToggled: pg.qs.toggleTile("wifi")
+    }
+
+    ScanBar {
+        Layout.fillWidth: true
+        running: pg.scanning
+        color: pg.qs.accent
     }
 
     PC3.ScrollView {
@@ -94,112 +71,92 @@ ColumnLayout {
         Layout.fillWidth: true
         Layout.fillHeight: true
         contentWidth: availableWidth
+        // Rows always fit the width; never show a horizontal bar.
+        PC3.ScrollBar.horizontal.policy: PC3.ScrollBar.AlwaysOff
 
         ColumnLayout {
             width: scroll.availableWidth
             spacing: 2
 
             Repeater {
-                model: pg.nets
-                delegate: Rectangle {
+                id: rows
+                model: pg.on ? pg.nw.model : null
+                onCountChanged: pg.recount()
+
+                delegate: ListRow {
                     id: row
-                    required property var modelData
-                    readonly property var n: modelData
-                    readonly property bool open: pg.selected === n.ssid
-                    readonly property bool busy: pg.busySsid === n.ssid
-                    readonly property string bars: n.signal > 80 ? "100" : n.signal > 60 ? "80" : n.signal > 40 ? "60" : n.signal > 20 ? "40" : "20"
+                    readonly property int itemType: model.ItemType
+                    readonly property int type: model.Type
+                    readonly property string ssid: model.Ssid || ""
+                    readonly property int strength: model.Signal || 0
+                    readonly property int securityType: model.SecurityType
+                    readonly property int connState: model.ConnectionState
+                    readonly property string uniqueName: model.ItemUniqueName || ""
 
-                    Layout.fillWidth: true
-                    implicitHeight: col.implicitHeight + Kirigami.Units.smallSpacing * 2
-                    radius: Math.min(pg.cfg.cornerRadius, 12)
-                    color: n.active ? Qt.rgba(pg.qs.accent.r, pg.qs.accent.g, pg.qs.accent.b, 0.16)
-                         : (open || ma.containsMouse) ? pg.qs.tileBg : "transparent"
-                    Behavior on color { ColorAnimation { duration: Kirigami.Units.shortDuration } }
+                    readonly property bool wanted: type === pg.nw.wirelessType && itemType !== pg.nw.unavailableItem
+                                                   && !model.Duplicate && ssid !== ""
+                    readonly property bool active: connState === pg.nw.activated
+                    readonly property bool known: itemType === pg.nw.savedItem
+                    readonly property bool secure: !pg.nw.isOpen(securityType)
+                    readonly property string bars: strength > 80 ? "100" : strength > 60 ? "80" : strength > 40 ? "60" : strength > 20 ? "40" : "20"
+                    readonly property var net: ({ itemType: model.ItemType, connectionPath: model.ConnectionPath || "",
+                                                  devicePath: model.DevicePath || "", specificPath: model.SpecificPath || "" })
 
-                    ColumnLayout {
-                        id: col
-                        anchors { left: parent.left; right: parent.right; top: parent.top; margins: Kirigami.Units.smallSpacing }
-                        spacing: Kirigami.Units.smallSpacing
+                    visible: wanted
+                    onWantedChanged: pg.recount()
 
-                        Item {
-                            Layout.fillWidth: true
-                            implicitHeight: topRow.implicitHeight
-                            RowLayout {
-                                id: topRow
-                                anchors { left: parent.left; right: parent.right; leftMargin: Kirigami.Units.smallSpacing }
-                                spacing: Kirigami.Units.largeSpacing
-                                Kirigami.Icon {
-                                    source: "network-wireless-" + row.bars + (row.n.secure ? "-locked" : "")
-                                    Layout.preferredWidth: Kirigami.Units.iconSizes.smallMedium
-                                    Layout.preferredHeight: Kirigami.Units.iconSizes.smallMedium
-                                }
-                                ColumnLayout {
-                                    Layout.fillWidth: true
-                                    spacing: 0
-                                    PC3.Label {
-                                        Layout.fillWidth: true
-                                        text: row.n.ssid
-                                        elide: Text.ElideRight
-                                        font.weight: row.n.active ? Font.DemiBold : Font.Normal
-                                    }
-                                    PC3.Label {
-                                        Layout.fillWidth: true
-                                        opacity: 0.7
-                                        font: Kirigami.Theme.smallFont
-                                        text: row.busy ? i18n("Connecting…")
-                                            : row.n.active ? i18n("Connected")
-                                            : row.n.known ? i18n("Saved")
-                                            : row.n.secure ? i18n("Secured") : i18n("Open")
-                                    }
-                                }
-                                PC3.BusyIndicator {
-                                    visible: row.busy
-                                    running: visible
-                                    Layout.preferredWidth: Kirigami.Units.iconSizes.small
-                                    Layout.preferredHeight: Kirigami.Units.iconSizes.small
-                                }
-                            }
-                            MouseArea {
-                                id: ma
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: {
-                                    pg.error = "";
-                                    if (row.open) { pg.selected = ""; return; }
-                                    pg.selected = row.n.ssid;
-                                    pg.askPw = (row.n.secure && !row.n.known && !row.n.active) ? row.n.ssid : "";
-                                }
-                            }
+                    qs: pg.qs
+                    icon: "network-wireless-" + bars + (secure ? "-locked" : "")
+                    title: ssid
+                    highlighted: active
+                    open: pg.selected === uniqueName
+                    busy: connState === pg.nw.activating || connState === pg.nw.deactivating
+                    subtitle: connState === pg.nw.activating ? i18n("Connecting…")
+                            : connState === pg.nw.deactivating ? i18n("Disconnecting…")
+                            : active ? i18n("Connected")
+                            : known ? i18n("Saved")
+                            : secure ? i18n("Secured") : i18n("Open")
+
+                    function connectNow(pw) {
+                        pg.error = "";
+                        if (!known && pg.nw.isEnterprise(securityType)) {
+                            pg.qs.openSettings("kcm_networkmanagement");
+                            return;
                         }
+                        pg.nw.connectTo(net, pw);
+                        pg.askPw = "";
+                        pg.selected = "";
+                    }
 
-                        RowLayout {
-                            visible: row.open
-                            Layout.fillWidth: true
-                            spacing: Kirigami.Units.smallSpacing
+                    onClicked: {
+                        pg.error = "";
+                        if (open) { pg.selected = ""; return; }
+                        pg.selected = uniqueName;
+                        pg.askPw = (secure && !known && !active && !pg.nw.isEnterprise(securityType)) ? uniqueName : "";
+                    }
 
-                            PC3.TextField {
-                                id: pw
-                                visible: pg.askPw === row.n.ssid
-                                Layout.fillWidth: true
-                                echoMode: TextInput.Password
-                                placeholderText: i18n("Password")
-                                onVisibleChanged: if (visible) forceActiveFocus()
-                                onAccepted: if (text.length > 0) pg.connect(row.n, text)
-                            }
-                            Item { visible: !pw.visible; Layout.fillWidth: true }
-                            PC3.ToolButton {
-                                visible: row.n.known && !row.n.active
-                                icon.name: "edit-delete"
-                                onClicked: pg.forget(row.n)
-                            }
-                            PC3.Button {
-                                enabled: !row.busy && (!pw.visible || pw.text.length > 0)
-                                text: row.n.active ? i18n("Disconnect") : i18n("Connect")
-                                onClicked: row.n.active ? pg.disconnect(row.n)
-                                                        : pg.connect(row.n, pw.visible ? pw.text : "")
-                            }
-                        }
+                    PC3.TextField {
+                        id: pw
+                        visible: pg.askPw === row.uniqueName
+                        Layout.fillWidth: true
+                        echoMode: TextInput.Password
+                        placeholderText: i18n("Password")
+                        onVisibleChanged: { text = ""; if (visible) forceActiveFocus(); }
+                        onAccepted: if (text.length > 0) row.connectNow(text)
+                    }
+                    Item { visible: !pw.visible; Layout.fillWidth: true }
+                    PC3.ToolButton {
+                        visible: row.known && !row.active
+                        icon.name: "edit-delete"
+                        PC3.ToolTip.text: i18n("Forget this network")
+                        PC3.ToolTip.visible: hovered
+                        onClicked: { pg.nw.forget(row.net); pg.selected = ""; }
+                    }
+                    PC3.Button {
+                        enabled: !row.busy && (!pw.visible || pw.text.length > 0)
+                        text: row.active ? i18n("Disconnect") : i18n("Connect")
+                        onClicked: row.active ? pg.nw.disconnectFrom(row.net)
+                                              : row.connectNow(pw.visible ? pw.text : "")
                     }
                 }
             }
@@ -207,12 +164,125 @@ ColumnLayout {
             PC3.Label {
                 Layout.fillWidth: true
                 Layout.topMargin: Kirigami.Units.largeSpacing
-                visible: pg.nets.length === 0
+                visible: !pg.on || pg.shownCount === 0
                 horizontalAlignment: Text.AlignHCenter
                 opacity: 0.7
                 text: !pg.on ? i18n("Wi-Fi is off")
-                    : (pg.scanning || !pg.loadedOnce || followUp2.running) ? i18n("Looking for networks…")
+                    : pg.scanning ? i18n("Looking for networks…")
                     : i18n("No networks found")
+            }
+        }
+    }
+
+    // ---- VPN profiles, fixed at the bottom (they work on any connection,
+    // so they stay here even with Wi-Fi off). Click a row to switch it.
+    // Collapsed by default: then only connected (or connecting) VPNs show.
+    property int vpnCount: 0
+    property int vpnLive: 0            // connected or busy
+    property bool vpnOpen: false
+    Timer {
+        id: vpnCountTimer
+        interval: 30
+        onTriggered: {
+            let n = 0, live = 0;
+            for (let i = 0; i < vpnRows.count; i++) {
+                const r = vpnRows.itemAt(i);
+                if (r && r.wanted) { n++; if (r.active || r.busy) live++; }
+            }
+            pg.vpnCount = n;
+            pg.vpnLive = live;
+        }
+    }
+
+    ColumnLayout {
+        Layout.fillWidth: true
+        visible: pg.vpnCount > 0
+        spacing: 2
+
+        Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Kirigami.Theme.textColor; opacity: 0.1 }
+        // Header: click to fold out all profiles
+        Rectangle {
+            Layout.fillWidth: true
+            implicitHeight: vpnHead.implicitHeight + Kirigami.Units.smallSpacing * 2
+            radius: Math.min(Plasmoid.configuration.cornerRadius, 12)
+            color: vpnHeadMa.containsMouse ? pg.qs.tileBg : "transparent"
+            Behavior on color { ColorAnimation { duration: Kirigami.Units.shortDuration } }
+
+            RowLayout {
+                id: vpnHead
+                anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter
+                          leftMargin: Kirigami.Units.smallSpacing; rightMargin: Kirigami.Units.smallSpacing }
+                spacing: Kirigami.Units.smallSpacing
+                PC3.Label {
+                    text: i18n("VPN")
+                    font.weight: Font.DemiBold
+                    opacity: 0.8
+                }
+                PC3.Label {
+                    Layout.fillWidth: true
+                    opacity: 0.6
+                    font: Kirigami.Theme.smallFont
+                    elide: Text.ElideRight
+                    text: pg.vpnLive > 0 ? i18np("1 connected", "%1 connected", pg.vpnLive)
+                                         : i18np("1 profile", "%1 profiles", pg.vpnCount)
+                }
+                Kirigami.Icon {
+                    source: "arrow-down"
+                    Layout.preferredWidth: Kirigami.Units.iconSizes.small
+                    Layout.preferredHeight: Kirigami.Units.iconSizes.small
+                    rotation: pg.vpnOpen ? 180 : 0
+                    Behavior on rotation { RotationAnimator { duration: Kirigami.Units.longDuration; easing.type: Easing.OutCubic } }
+                }
+            }
+            MouseArea {
+                id: vpnHeadMa
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: pg.vpnOpen = !pg.vpnOpen
+            }
+        }
+
+        Repeater {
+            id: vpnRows
+            model: pg.nw.model
+            onCountChanged: vpnCountTimer.restart()
+
+            delegate: ListRow {
+                id: vrow
+                readonly property int connState: model.ConnectionState
+                readonly property bool wanted: pg.nw.isVpn(model.Type, model.ConnectionIcon || "")
+                                               && !model.Duplicate && !!model.ConnectionPath
+                readonly property bool active: connState === pg.nw.activated
+                readonly property var net: ({ itemType: model.ItemType, connectionPath: model.ConnectionPath || "",
+                                              devicePath: model.DevicePath || "", specificPath: model.SpecificPath || "" })
+
+                // Folded: only the VPNs that are on (or switching) stay visible.
+                visible: wanted && (pg.vpnOpen || active || busy)
+                onWantedChanged: vpnCountTimer.restart()
+                onActiveChanged: {
+                    vpnCountTimer.restart();
+                    // Connected: fold the list again, leaving just this one.
+                    if (active) pg.vpnOpen = false;
+                }
+                onBusyChanged: vpnCountTimer.restart()
+
+                qs: pg.qs
+                icon: "network-vpn"
+                title: model.Name || ""
+                highlighted: active
+                busy: connState === pg.nw.activating || connState === pg.nw.deactivating
+                subtitle: connState === pg.nw.activating ? i18n("Connecting…")
+                        : connState === pg.nw.deactivating ? i18n("Disconnecting…")
+                        : active ? i18n("Connected") : i18n("Not connected")
+
+                onClicked: {
+                    if (busy)
+                        return;
+                    pg.error = "";
+                    if (active) pg.nw.disconnectFrom(net);
+                    else pg.nw.connectVpn(net);
+                }
             }
         }
     }
@@ -221,6 +291,7 @@ ColumnLayout {
         Layout.fillWidth: true
         visible: pg.error.length > 0
         text: pg.error
+        textFormat: Text.PlainText
         color: Kirigami.Theme.negativeTextColor
         wrapMode: Text.Wrap
         font: Kirigami.Theme.smallFont

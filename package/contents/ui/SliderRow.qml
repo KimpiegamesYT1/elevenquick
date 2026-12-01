@@ -41,7 +41,15 @@ RowLayout {
         implicitHeight: 28
 
         Binding on value { when: !sl.pressed; value: row.value }
+        // Glide to values set from elsewhere (media keys, other apps); follow the finger 1:1.
+        Behavior on value { enabled: !sl.pressed; NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
         onMoved: row.userMoved(Math.max(row.minimum, sl.value))
+
+        readonly property bool breezeKnob: row.cfg.sliderStyle === 1
+        readonly property bool active: sl.hovered || sl.pressed
+        // Modern: the track gets a little thicker under the mouse.
+        readonly property real track: row.cfg.sliderThickness + (!breezeKnob && active ? 2 : 0)
+        readonly property real fillW: sl.handle.x - sl.leftPadding + sl.handle.width / 2
 
         background: Item {
             x: sl.leftPadding
@@ -49,34 +57,93 @@ RowLayout {
             width: sl.availableWidth
             height: sl.availableHeight
             Rectangle {
+                id: groove
                 anchors.verticalCenter: parent.verticalCenter
                 width: parent.width
-                height: row.cfg.sliderThickness
+                height: sl.track
                 radius: height / 2
                 color: row.qs.tileBgStrong
+                Behavior on height { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
+
+                // Filled part: a soft accent gradient, brighter towards the knob.
                 Rectangle {
-                    width: sl.handle.x - sl.leftPadding + sl.handle.width / 2
+                    width: Math.max(groove.height, sl.fillW)
                     height: parent.height
                     radius: parent.radius
-                    color: row.qs.accent
+                    visible: sl.visualPosition > 0.001
+                    gradient: Gradient {
+                        orientation: Gradient.Horizontal
+                        GradientStop { position: 0; color: Qt.darker(row.qs.accent, sl.breezeKnob ? 1 : 1.18) }
+                        GradientStop { position: 1; color: sl.breezeKnob ? row.qs.accent : Qt.lighter(row.qs.accent, 1.12) }
+                    }
                 }
             }
         }
 
-        handle: Rectangle {
+        handle: Item {
             x: sl.leftPadding + sl.visualPosition * (sl.availableWidth - width)
             y: sl.topPadding + (sl.availableHeight - height) / 2
-            width: 18
-            height: 18
-            radius: 9
-            // Modern: accent dot with a ring.  Breeze: button-coloured knob with a frame.
-            readonly property bool breezeKnob: row.cfg.sliderStyle === 1
-            color: breezeKnob ? row.qs.buttonBg : row.qs.accent
-            border.width: breezeKnob ? 1 : 3
-            border.color: breezeKnob ? ((sl.hovered || sl.pressed) ? row.qs.accent : row.qs.tileBorder)
-                                     : Kirigami.Theme.backgroundColor
-            scale: breezeKnob ? 1 : sl.pressed ? 1.2 : sl.hovered ? 1.1 : 1
-            Behavior on scale { NumberAnimation { duration: 100; easing.type: Easing.OutCubic } }
+            width: 20
+            height: 20
+
+            // Soft shadow under the knob (modern style)
+            Rectangle {
+                visible: !sl.breezeKnob
+                anchors.centerIn: parent
+                anchors.verticalCenterOffset: 1
+                width: parent.width + 2; height: width; radius: width / 2
+                color: "black"
+                opacity: 0.22
+            }
+            // Accent halo while dragging
+            Rectangle {
+                visible: !sl.breezeKnob
+                anchors.centerIn: parent
+                width: parent.width; height: width; radius: width / 2
+                color: row.qs.accent
+                opacity: sl.pressed ? 0.25 : 0
+                scale: sl.pressed ? 1.7 : 1
+                Behavior on opacity { OpacityAnimator { duration: 160 } }
+                Behavior on scale { ScaleAnimator { duration: 200; easing.type: Easing.OutCubic } }
+            }
+            // The knob: a light disc ...
+            Rectangle {
+                anchors.fill: parent
+                radius: width / 2
+                color: sl.breezeKnob ? row.qs.buttonBg : Kirigami.Theme.backgroundColor
+                border.width: 1
+                border.color: sl.breezeKnob ? (sl.active ? row.qs.accent : row.qs.tileBorder) : row.qs.tileBorder
+            }
+            // ... with an accent dot that grows on hover and dips when pressed (modern).
+            Rectangle {
+                visible: !sl.breezeKnob
+                anchors.centerIn: parent
+                width: parent.width - 8; height: width; radius: width / 2
+                color: row.qs.accent
+                scale: sl.pressed ? 0.8 : sl.hovered ? 1.15 : 1
+                Behavior on scale { ScaleAnimator { duration: 140; easing.type: Easing.OutCubic } }
+            }
+
+            // Value bubble above the knob while dragging
+            Rectangle {
+                visible: opacity > 0
+                opacity: sl.pressed ? 1 : 0
+                Behavior on opacity { OpacityAnimator { duration: 120 } }
+                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.bottom: parent.top
+                anchors.bottomMargin: 6
+                width: Math.max(bubbleText.implicitWidth + 12, 30)
+                height: bubbleText.implicitHeight + 4
+                radius: height / 2
+                color: row.qs.accent
+                PC3.Label {
+                    id: bubbleText
+                    anchors.centerIn: parent
+                    text: Math.round(sl.value * 100)
+                    color: row.qs.onAccent
+                    font: Kirigami.Theme.smallFont
+                }
+            }
         }
     }
 

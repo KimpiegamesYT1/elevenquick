@@ -3,16 +3,19 @@
         "Authors": [
             {
                 "Name": "flesheatingbug"
+            },
+            {
+                "Name": "KimpiegamesYT1"
             }
         ],
         "Category": "System Information",
-        "Description": "A sleek, configurable Windows 11-style quick settings panel",
+        "Description": "A sleek, configurable quick settings panel and system tray (fork of flesheatingbug/elevenquick)",
         "Icon": "preferences-system",
         "Id": "com.github.flesheatingbug.elevenquick",
         "License": "GPL-2.0-or-later",
         "Name": "Eleven Quick Settings",
-        "Version": "1.5.0",
-        "Website": "https://github.com/flesheatingbug/elevenquick"
+        "Version": "2.0.0",
+        "Website": "https://github.com/KimpiegamesYT1/elevenquick"
     },
     "KPackageStructure": "Plasma/Applet",
     "X-Plasma-API-Minimum-Version": "6.0"

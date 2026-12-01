@@ -1,6 +1,8 @@
 #!/bin/sh
 # Eleven Quick Settings - helper script.
-# Reads system state and performs actions so the QML side stays simple.
+# The widget reads system state through Plasma's own modules. This script does
+# a few actions that have no module, and reads state only as a fallback on
+# systems where one of those modules is missing.
 # Usage: eqs.sh <command> [arg]
 
 has() { command -v "$1" >/dev/null 2>&1; }
@@ -17,91 +19,89 @@ dprop() {
         | awk '{print $2}'
 }
 
+# Fallback state. $1 = space-separated sections to read, $2 = dark scheme name.
 state() {
-    dark="$1"
-
-    # --- Network / Wi-Fi / airplane (NetworkManager) ---
-    if has nmcli; then
-        echo nethw=1
-        echo airplanehw=1
-        if nmcli -t -f TYPE device 2>/dev/null | grep -qx wifi; then echo wifihw=1; else echo wifihw=0; fi
-        if [ "$(nmcli radio wifi 2>/dev/null)" = enabled ]; then echo wifi=1; else echo wifi=0; fi
-        if [ "$(nmcli -t -f WIFI,WWAN radio 2>/dev/null)" = "disabled:disabled" ]; then echo airplane=1; else echo airplane=0; fi
-        echo "net=$(nmcli -t -f TYPE,NAME connection show --active 2>/dev/null \
-            | grep -E '^(802-3-ethernet|802-11-wireless|gsm|bluetooth):' | head -n1)"
-    else
-        echo nethw=0; echo wifihw=0; echo airplanehw=0
-    fi
-
-    # --- Bluetooth ---
-    if has bluetoothctl; then
-        out=$(timeout 2 bluetoothctl show 2>/dev/null)
-        if echo "$out" | grep -q '^Controller'; then echo bthw=1; else echo bthw=0; fi
-        if echo "$out" | grep -q 'Powered: yes'; then echo bt=1; else echo bt=0; fi
-    else
-        echo bthw=0
-    fi
-
-    # --- Night light / dark mode ---
-    if has kreadconfig6; then
-        if [ "$(kreadconfig6 --file kwinrc --group NightColor --key Active --default false)" = true ]; then
-            echo night=1; else echo night=0; fi
-        cur=$(kreadconfig6 --file kdeglobals --group General --key ColorScheme)
-        if [ -n "$dark" ] && [ "$cur" = "$dark" ]; then echo dark=1; else echo dark=0; fi
-        echo "scheme=$cur"
-    fi
-
-    # --- Power saver ---
-    if has powerprofilesctl; then
-        echo saverhw=1
-        if [ "$(powerprofilesctl get 2>/dev/null)" = power-saver ]; then echo saver=1; else echo saver=0; fi
-    else
-        echo saverhw=0
-    fi
-
-    # --- Brightness (Plasma 6.2+ org.kde.ScreenBrightness) ---
-    d=$(displays | head -n1)
-    if [ -n "$d" ]; then
-        b=$(dprop "$d" Brightness); m=$(dprop "$d" MaxBrightness)
-        if [ -n "$b" ] && [ -n "$m" ] && [ "$m" -gt 0 ] 2>/dev/null; then
-            echo brighthw=1
-            echo "bright=$(( (b * 100 + m / 2) / m ))"
-        else
-            echo brighthw=0
-        fi
-    else
-        echo brighthw=0
-    fi
-
-    # --- Battery ---
-    for p in /sys/class/power_supply/BAT*; do
-        if [ -r "$p/capacity" ]; then
-            echo "bat=$(cat "$p/capacity")"
-            case "$(cat "$p/status" 2>/dev/null)" in
-                Charging|Full) echo charging=1 ;;
-                *) echo charging=0 ;;
-            esac
-            break
-        fi
+    for s in $1; do
+        case "$s" in
+        net)
+            if has nmcli; then
+                echo nethw=1; echo airplanehw=1
+                if nmcli -t -f TYPE device 2>/dev/null | grep -qx wifi; then echo wifihw=1; else echo wifihw=0; fi
+                if [ "$(nmcli radio wifi 2>/dev/null)" = enabled ]; then echo wifi=1; else echo wifi=0; fi
+                if [ "$(nmcli -t -f WIFI,WWAN radio 2>/dev/null)" = "disabled:disabled" ]; then echo airplane=1; else echo airplane=0; fi
+                echo "net=$(nmcli -t -f TYPE,NAME connection show --active 2>/dev/null \
+                    | grep -E '^(802-3-ethernet|802-11-wireless|gsm|bluetooth):' | head -n1)"
+            else
+                echo nethw=0; echo wifihw=0; echo airplanehw=0
+            fi ;;
+        bt)
+            if has bluetoothctl; then
+                out=$(timeout 2 bluetoothctl show 2>/dev/null)
+                if echo "$out" | grep -q '^Controller'; then echo bthw=1; else echo bthw=0; fi
+                if echo "$out" | grep -q 'Powered: yes'; then echo bt=1; else echo bt=0; fi
+            else
+                echo bthw=0
+            fi ;;
+        night)
+            if has kreadconfig6; then
+                if [ "$(kreadconfig6 --file kwinrc --group NightColor --key Active --default false)" = true ]; then
+                    echo night=1; else echo night=0; fi
+            fi ;;
+        dark)
+            if has kreadconfig6; then
+                cur=$(kreadconfig6 --file kdeglobals --group General --key ColorScheme)
+                if [ -n "$2" ] && [ "$cur" = "$2" ]; then echo dark=1; else echo dark=0; fi
+            fi ;;
+        saver)
+            # power-profiles-daemon and tuned-ppd both serve this D-Bus API.
+            p=$(busctl --system --timeout=2 get-property net.hadess.PowerProfiles /net/hadess/PowerProfiles \
+                net.hadess.PowerProfiles ActiveProfile 2>/dev/null)
+            if [ -n "$p" ]; then
+                echo saverhw=1
+                if [ "$p" = 's "power-saver"' ]; then echo saver=1; else echo saver=0; fi
+            else
+                echo saverhw=0
+            fi ;;
+        bright)
+            d=$(displays | head -n1)
+            b=""; m=""
+            if [ -n "$d" ]; then b=$(dprop "$d" Brightness); m=$(dprop "$d" MaxBrightness); fi
+            if [ -n "$b" ] && [ -n "$m" ] && [ "$m" -gt 0 ] 2>/dev/null; then
+                echo brighthw=1
+                echo "bright=$(( (b * 100 + m / 2) / m ))"
+            else
+                echo brighthw=0
+            fi ;;
+        bat)
+            for p in /sys/class/power_supply/BAT*; do
+                if [ -r "$p/capacity" ]; then
+                    echo "bat=$(cat "$p/capacity")"
+                    case "$(cat "$p/status" 2>/dev/null)" in
+                        Charging|Full) echo charging=1 ;;
+                        *) echo charging=0 ;;
+                    esac
+                    break
+                fi
+            done ;;
+        audio)
+            if has wpctl; then
+                v=$(wpctl get-volume @DEFAULT_AUDIO_SINK@ 2>/dev/null)
+                if [ -n "$v" ]; then
+                    echo "vol=$(echo "$v" | awk '{print $2}')"
+                    case "$v" in *MUTED*) echo mute=1 ;; *) echo mute=0 ;; esac
+                fi
+                m=$(wpctl get-volume @DEFAULT_AUDIO_SOURCE@ 2>/dev/null)
+                if [ -n "$m" ]; then
+                    case "$m" in *MUTED*) echo micmute=1 ;; *) echo micmute=0 ;; esac
+                fi
+            fi ;;
+        esac
     done
-
-    # --- Audio fallback (only used if the Plasma audio module is unavailable) ---
-    if has wpctl; then
-        v=$(wpctl get-volume @DEFAULT_AUDIO_SINK@ 2>/dev/null)
-        if [ -n "$v" ]; then
-            echo "vol=$(echo "$v" | awk '{print $2}')"
-            case "$v" in *MUTED*) echo mute=1 ;; *) echo mute=0 ;; esac
-        fi
-        m=$(wpctl get-volume @DEFAULT_AUDIO_SOURCE@ 2>/dev/null)
-        if [ -n "$m" ]; then
-            case "$m" in *MUTED*) echo micmute=1 ;; *) echo micmute=0 ;; esac
-        fi
-    fi
 }
 
 case "$1" in
     state)
-        state "$2" ;;
+        state "$2" "$3" ;;
     wifi)
         nmcli radio wifi "$2" ;;
     bt)
@@ -126,7 +126,9 @@ case "$1" in
     scheme)
         plasma-apply-colorscheme "$2" ;;
     saver)
-        if [ "$2" = on ]; then powerprofilesctl set power-saver; else powerprofilesctl set balanced; fi ;;
+        if [ "$2" = on ]; then p=power-saver; else p=balanced; fi
+        busctl --system set-property net.hadess.PowerProfiles /net/hadess/PowerProfiles \
+            net.hadess.PowerProfiles ActiveProfile s "$p" >/dev/null 2>&1 || powerprofilesctl set "$p" ;;
     brightness)
         pct=$2
         for d in $(displays); do
@@ -141,9 +143,11 @@ case "$1" in
     micmute)
         wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle ;;
     run)
-        sh -c "$2" ;;
+        # Detach from our output: a command that leaves something running in
+        # the background (e.g. "... &") would otherwise keep the widget waiting.
+        sh -c "$2" >/dev/null 2>&1 </dev/null ;;
     check)
-        if sh -c "$2" >/dev/null 2>&1; then echo 1; else echo 0; fi ;;
+        if timeout 10 sh -c "$2" >/dev/null 2>&1 </dev/null; then echo 1; else echo 0; fi ;;
     launch)
         setsid -f sh -c "$2" >/dev/null 2>&1 </dev/null ;;
     logout)

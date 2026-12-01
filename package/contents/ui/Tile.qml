@@ -17,9 +17,12 @@ Item {
     readonly property bool hasMore: !!info.settings || !!info.page
     readonly property color fg: on ? qs.activeFg : Kirigami.Theme.textColor
 
-    visible: !!info.available || !cfg.hideUnavailable
+    readonly property int span: Math.max(1, Math.min(info.span || 1, cfg.columns))
+
+    visible: !info.hidden && (!!info.available || !cfg.hideUnavailable)
     Layout.fillWidth: true
-    Layout.preferredWidth: 10
+    Layout.columnSpan: span
+    Layout.preferredWidth: 10 * span
     implicitHeight: face.height + (label.visible ? label.implicitHeight + Kirigami.Units.smallSpacing : 0)
 
     Rectangle {
@@ -101,6 +104,7 @@ Item {
 
                 Kirigami.Icon {
                     source: tile.info.icon
+                    fallback: tile.info.fallback || "unknown"
                     Layout.preferredWidth: tile.cfg.iconSize
                     Layout.preferredHeight: tile.cfg.iconSize
                     color: tile.fg
@@ -135,6 +139,7 @@ Item {
                 width: tile.cfg.iconSize
                 height: tile.cfg.iconSize
                 source: tile.info.icon
+                fallback: tile.info.fallback || "unknown"
                 color: tile.fg
                 isMask: true
             }
@@ -149,6 +154,9 @@ Item {
                 onClicked: mouse => {
                     if (mouse.button === Qt.RightButton) {
                         if (tile.hasMore) tile.qs.openSettings(tile.info.settings);
+                    } else if (tile.info.page) {
+                        // Tiles with a page show it; switching on/off happens there.
+                        tile.qs.page = tile.info.page;
                     } else {
                         tile.qs.toggleTile(tile.key);
                     }
