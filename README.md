@@ -109,7 +109,43 @@ curl -fsSL https://raw.githubusercontent.com/KimpiegamesYT1/elevenquick/main/ins
 | Actions & fallbacks | `code/eqs.sh` |
 | Updates | `code/update.sh` reads `releases/latest.json` from this repo, checks the SHA-256 and installs with `kpackagetool6` |
 
-**Releasing (maintainer):** `sh make-release.sh 2.1.0` bumps the version, builds `releases/elevenquick.plasmoid`, writes `releases/latest.json` and pushes. Installed widgets offer the update from their popup.
+## 🚢 Publishing an update (maintainer)
+
+A plain `git push` does **not** reach anyone. Installed widgets only look at the version in `releases/latest.json`, so code changes go out when you make a release.
+
+**1. Test it on your own desktop**
+
+```sh
+sh install.sh --no-restart
+rm -rf ~/.cache/plasmashell/qmlcache && systemctl --user restart plasma-plasmashell
+journalctl --user -b | grep -i elevenquick    # QML errors show up here
+```
+
+**2. Commit your changes**
+
+```sh
+git add -A
+git commit -m "Describe what changed"
+```
+
+`make-release.sh` only commits `package/` and `releases/`, so commit everything else (README, install.sh, art…) yourself first.
+
+**3. Release**
+
+```sh
+sh make-release.sh 2.1.0
+```
+
+This sets the version in `package/metadata.json`, builds `releases/elevenquick.plasmoid`, writes `releases/latest.json` with its SHA-256, commits and pushes to `main`.
+
+**Rules that keep updates working**
+
+- **Always pick a higher version** than the last one (`2.0.0` → `2.0.1` / `2.1.0` / `3.0.0`). Widgets only offer an update when the number goes up.
+- **Don't edit `releases/` by hand.** The checksum in `latest.json` has to match the `.plasmoid` exactly, or the update is refused.
+- **Release from `main`.** Widgets and the installer download from the `main` branch.
+- **Keep the plasmoid Id** (`com.github.flesheatingbug.elevenquick` in `metadata.json`). A new Id installs as a separate widget, and existing users lose their settings.
+
+**What users see:** within about 6 hours (or right away via *Configure → Updates → Check now*), a banner appears at the bottom of the popup: **Update**, then **Restart**. Running the one-line installer again also fetches the newest release.
 
 ## 🍴 About this fork
 
