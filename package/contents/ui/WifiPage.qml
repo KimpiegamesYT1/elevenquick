@@ -218,6 +218,8 @@ ColumnLayout {
     Timer {
         id: vpnCountTimer
         interval: 30
+        // start(), never restart(): with many networks the model changes all
+        // the time, and a restarting timer would never get to count.
         onTriggered: {
             let n = 0, live = 0;
             for (let i = 0; i < vpnRows.count; i++) {
@@ -229,8 +231,13 @@ ColumnLayout {
         }
     }
 
+    // Safety net: recount now and then while the page is open.
+    Timer { interval: 1500; repeat: true; running: true; onTriggered: vpnCountTimer.start() }
+
     ColumnLayout {
         Layout.fillWidth: true
+        // Never squeezed away by a long network list above it.
+        Layout.minimumHeight: implicitHeight
         visible: pg.vpnCount > 0
         spacing: 2
 
@@ -281,7 +288,7 @@ ColumnLayout {
         Repeater {
             id: vpnRows
             model: pg.nw.model
-            onCountChanged: vpnCountTimer.restart()
+            onCountChanged: vpnCountTimer.start()
 
             delegate: ListRow {
                 id: vrow
@@ -294,13 +301,14 @@ ColumnLayout {
 
                 // Folded: only the VPNs that are on (or switching) stay visible.
                 visible: wanted && (pg.vpnOpen || active || busy)
-                onWantedChanged: vpnCountTimer.restart()
+                onWantedChanged: vpnCountTimer.start()
                 onActiveChanged: {
-                    vpnCountTimer.restart();
+                    vpnCountTimer.start();
                     // Connected: fold the list again, leaving just this one.
                     if (active) pg.vpnOpen = false;
                 }
-                onBusyChanged: vpnCountTimer.restart()
+                onBusyChanged: vpnCountTimer.start()
+                Component.onCompleted: vpnCountTimer.start()
 
                 qs: pg.qs
                 icon: "network-vpn"

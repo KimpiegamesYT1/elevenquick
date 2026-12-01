@@ -245,6 +245,47 @@ PlasmoidItem {
     readonly property string volumeIcon: (muted || volume <= 0) ? "audio-volume-muted"
         : volume < 0.34 ? "audio-volume-low" : volume < 0.67 ? "audio-volume-medium" : "audio-volume-high"
 
+    // ------------------------------------------------------- USB drives
+    // Checked every few seconds while the popup is open (lsblk is cheap);
+    // nothing runs while it's closed. The eject button only shows with a drive in.
+    property var usbDrives: []
+    property bool usbBusy: false
+    property string usbMsg: ""
+    property bool usbMsgBad: false
+    function refreshUsb() {
+        sh("usb", out => {
+            const a = String(out || "").split("\n").filter(l => l.startsWith("drive=")).map(l => l.slice(6).trim());
+            if (JSON.stringify(a) !== JSON.stringify(usbDrives))
+                usbDrives = a;
+        });
+    }
+    function ejectUsb() {
+        if (usbBusy || usbDrives.length === 0)
+            return;
+        usbBusy = true;
+        usbMsg = "";
+        sh("usb-eject", out => {
+            usbBusy = false;
+            const lines = String(out || "").split("\n");
+            const fails = lines.filter(l => l.startsWith("fail=")).map(l => l.slice(5).trim() || i18n("a drive"));
+            const ok = parseInt((lines.find(l => l.startsWith("ok=")) || "ok=0").slice(3)) || 0;
+            usbMsgBad = fails.length > 0;
+            usbMsg = fails.length > 0
+                ? i18n("Could not eject %1. Is a file still open?", fails.join(", "))
+                : i18np("USB drive can be removed", "%1 USB drives can be removed", ok);
+            usbMsgTimer.restart();
+            refreshUsb();
+        });
+    }
+    Timer { id: usbMsgTimer; interval: 5000; onTriggered: root.usbMsg = "" }
+    Timer {
+        interval: 3000
+        repeat: true
+        triggeredOnStart: true
+        running: root.expanded
+        onTriggered: if (!root.usbBusy) root.refreshUsb()
+    }
+
     // --------------------------------------------------- custom tile state
     property var customState: ({})   // index -> bool
     onCustomTilesChanged: customState = ({})

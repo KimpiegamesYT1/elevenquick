@@ -19,6 +19,11 @@ dprop() {
         | awk '{print $2}'
 }
 
+# Whole USB storage drives (not their partitions), e.g. /dev/sda.
+usb_disks() {
+    lsblk -dnrpo PATH,TRAN,TYPE 2>/dev/null | awk '$2 == "usb" && $3 == "disk" {print $1}'
+}
+
 # Fallback state. $1 = space-separated sections to read, $2 = dark scheme name.
 state() {
     for s in $1; do
@@ -152,4 +157,28 @@ case "$1" in
         setsid -f sh -c "$2" >/dev/null 2>&1 </dev/null ;;
     logout)
         busctl --user call org.kde.LogoutPrompt /LogoutPrompt org.kde.LogoutPrompt promptAll ;;
+    usb)
+        # USB drives that are plugged in: one "drive=<name>" line each.
+        for d in $(usb_disks); do
+            name=$(lsblk -dno LABEL "$d" 2>/dev/null | head -n1)
+            [ -n "$name" ] || name=$(lsblk -no LABEL "$d" 2>/dev/null | grep -m1 .)
+            [ -n "$name" ] || name=$(lsblk -dno MODEL "$d" 2>/dev/null | sed 's/ *$//')
+            echo "drive=${name:-$d}"
+        done ;;
+    usb-eject)
+        # Unmount every partition of every USB drive, then power the drive
+        # off so it can be pulled out. Prints ok=<n> and fail=<name> lines.
+        n=0
+        for d in $(usb_disks); do
+            bad=""
+            for p in $(lsblk -nrpo PATH,MOUNTPOINT "$d" | awk '$2 != "" {print $1}'); do
+                udisksctl unmount --no-user-interaction -b "$p" >/dev/null 2>&1 || bad=1
+            done
+            if [ -z "$bad" ] && udisksctl power-off --no-user-interaction -b "$d" >/dev/null 2>&1; then
+                n=$((n + 1))
+            else
+                echo "fail=$(lsblk -dno MODEL "$d" 2>/dev/null | sed 's/ *$//')"
+            fi
+        done
+        echo "ok=$n" ;;
 esac

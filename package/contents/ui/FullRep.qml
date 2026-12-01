@@ -204,11 +204,27 @@ Item {
             PC3.Label {
                 Layout.fillWidth: true
                 elide: Text.ElideRight
-                opacity: 0.8
-                text: parent.showBat
+                // A USB eject result takes the line for a few seconds.
+                opacity: full.qs.usbMsg ? 1 : 0.8
+                color: full.qs.usbMsg ? (full.qs.usbMsgBad ? Kirigami.Theme.negativeTextColor : Kirigami.Theme.positiveTextColor)
+                                      : Kirigami.Theme.textColor
+                text: full.qs.usbMsg ? full.qs.usbMsg
+                    : full.qs.usbBusy ? i18n("Ejecting USB drives…")
+                    : parent.showBat
                       ? full.qs.batteryPercent + "%" + (full.qs.charging ? "  ·  " + i18n("Charging") : "")
                         + (full.qs.wattsText ? "  ·  " + full.qs.wattsText : "")
                       : (full.qs.netName || i18n("Not connected"))
+            }
+            // Only there while a USB drive is plugged in.
+            IconButton {
+                visible: full.qs.usbDrives.length > 0
+                enabled: !full.qs.usbBusy
+                opacity: enabled ? 1 : 0.5
+                iconName: "media-eject"
+                tip: full.qs.usbDrives.length === 1
+                     ? i18n("Safely remove %1", full.qs.usbDrives[0])
+                     : i18n("Safely remove all %1 USB drives", full.qs.usbDrives.length)
+                onClicked: full.qs.ejectUsb()
             }
             IconButton {
                 iconName: "document-edit"

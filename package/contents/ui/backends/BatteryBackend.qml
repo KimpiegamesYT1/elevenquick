@@ -36,4 +36,49 @@ Item {
 
     // UPower only announces a new rate now and then; ask while someone looks.
     function refreshRate() { upower.update("EnergyRate"); }
+
+    // ---- Battery health, from the real battery device (battery_BAT0/1/...)
+    property string batteryPath: ""
+    readonly property var hp: { bb.rev; return (batInst.object && batInst.object.properties) || {}; }
+    function num(x) { return Number(U.unwrap(x)) || 0; }
+    readonly property real health: num(hp.Capacity)                 // % of design capacity left
+    readonly property real energyFull: num(hp.EnergyFull)           // Wh
+    readonly property real energyDesign: num(hp.EnergyFullDesign)   // Wh
+    readonly property int cycles: num(hp.ChargeCycles)              // -1 / 0 when unknown
+    readonly property string vendor: U.str(hp.Vendor).trim()
+    readonly property string modelName: U.str(hp.Model).trim()
+    readonly property int technology: num(hp.Technology)
+
+    // Created once the battery's D-Bus path is known (an empty path is invalid).
+    Instantiator {
+        id: batInst
+        active: bb.batteryPath !== ""
+        onObjectChanged: bb.rev++
+        delegate: DBus.Properties {
+            busType: DBus.BusType.System
+            service: "org.freedesktop.UPower"
+            path: bb.batteryPath
+            iface: "org.freedesktop.UPower.Device"
+            onPropertiesChanged: bb.rev++
+            onRefreshed: bb.rev++
+        }
+    }
+
+    Component.onCompleted: {
+        const r = DBus.SystemBus.asyncCall({
+            service: "org.freedesktop.UPower", path: "/org/freedesktop/UPower",
+            iface: "org.freedesktop.UPower", member: "EnumerateDevices"
+        });
+        r.finished.connect(() => {
+            if (r.isError)
+                return;
+            let list = U.unwrap(r.value);
+            if (U.isList(list) && list.length === 1 && U.isList(list[0]))
+                list = list[0];     // some versions wrap the out argument
+            for (let i = 0; U.isList(list) && i < list.length; i++) {
+                const p = U.str(list[i]);
+                if (p.indexOf("/battery_") >= 0) { bb.batteryPath = p; break; }
+            }
+        });
+    }
 }
