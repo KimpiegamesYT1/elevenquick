@@ -46,17 +46,16 @@ case "$1" in
     install)
         body=$(latest_json) || { echo "$body"; exit 0; }
         want=$(printf '%s' "$body" | field sha256)
+        [ -n "$want" ] || { echo "error=The release has no checksum, not installing it"; exit 0; }
         tmp=$(mktemp -d)
         trap 'rm -rf "$tmp"' EXIT
         code=$(curl -sL --max-time 120 -o "$tmp/elevenquick.plasmoid" -w '%{http_code}' "$ASSET?t=$(date +%s)")
         if [ "$code" != 200 ] || [ ! -s "$tmp/elevenquick.plasmoid" ]; then
             echo "error=Download failed (HTTP $code)"; exit 0
         fi
-        if [ -n "$want" ]; then
-            got=$(sha256sum "$tmp/elevenquick.plasmoid" | cut -d' ' -f1)
-            if [ "$got" != "$want" ]; then
-                echo "error=The download did not match the release checksum. Try again in a few minutes."; exit 0
-            fi
+        got=$(sha256sum "$tmp/elevenquick.plasmoid" | cut -d' ' -f1)
+        if [ "$got" != "$want" ]; then
+            echo "error=The download did not match the release checksum. Try again in a few minutes."; exit 0
         fi
         if kpackagetool6 -t Plasma/Applet -u "$tmp/elevenquick.plasmoid" >/dev/null 2>&1 \
             || kpackagetool6 -t Plasma/Applet -i "$tmp/elevenquick.plasmoid" >/dev/null 2>&1; then

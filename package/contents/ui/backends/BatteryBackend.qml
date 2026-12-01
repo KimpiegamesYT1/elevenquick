@@ -11,8 +11,8 @@ Item {
 
     readonly property bool hasBattery: model.hasInternalBatteries
     readonly property int percent: model.percent
+    // Full on the charger is "plugged in", not charging (no green bar / "charging" label).
     readonly property bool charging: model.state === Bat.BatteryControlModel.Charging
-                                     || model.state === Bat.BatteryControlModel.FullyCharged
     readonly property bool full: model.state === Bat.BatteryControlModel.FullyCharged
     readonly property bool pluggedIn: model.pluggedIn
     // Time until empty (on battery) or full (charging), 0 when unknown.
@@ -64,21 +64,26 @@ Item {
         }
     }
 
-    Component.onCompleted: {
+    // UPower may not be up yet at login: try again a few times.
+    property int enumTries: 0
+    Timer { id: enumRetry; interval: 5000; onTriggered: bb.findBattery() }
+    Component.onCompleted: findBattery()
+    function findBattery() {
         const r = DBus.SystemBus.asyncCall({
             service: "org.freedesktop.UPower", path: "/org/freedesktop/UPower",
             iface: "org.freedesktop.UPower", member: "EnumerateDevices"
         });
         r.finished.connect(() => {
-            if (r.isError)
-                return;
-            let list = U.unwrap(r.value);
+            let list = r.isError ? [] : U.unwrap(r.value);
             if (U.isList(list) && list.length === 1 && U.isList(list[0]))
                 list = list[0];     // some versions wrap the out argument
-            for (let i = 0; U.isList(list) && i < list.length; i++) {
-                const p = U.str(list[i]);
-                if (p.indexOf("/battery_") >= 0) { bb.batteryPath = p; break; }
-            }
+            const paths = U.isList(list) ? list.map(p => U.str(p)) : [];
+            // Laptop batteries are battery_BAT0 etc.; other battery_* paths can be a mouse or controller.
+            const p = paths.find(p => /\/battery_BAT/.test(p)) || paths.find(p => p.indexOf("/battery_") >= 0) || "";
+            if (p)
+                bb.batteryPath = p;
+            else if (bb.enumTries++ < 6)
+                enumRetry.start();
         });
     }
 }

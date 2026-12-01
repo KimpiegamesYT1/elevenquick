@@ -49,7 +49,10 @@ RowLayout {
         readonly property bool active: sl.hovered || sl.pressed
         // Modern: the track gets a little thicker under the mouse.
         readonly property real track: row.cfg.sliderThickness + (!breezeKnob && active ? 2 : 0)
-        readonly property real fillW: sl.handle.x - sl.leftPadding + sl.handle.width / 2
+        // Proportional to the whole track, so 100% fills it to the very end.
+        // The fill's edge is never more than half a knob from the knob's
+        // centre, so the knob always covers it.
+        readonly property real fillW: sl.visualPosition * sl.availableWidth
 
         background: Item {
             x: sl.leftPadding

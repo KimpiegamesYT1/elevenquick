@@ -51,7 +51,8 @@ Item {
         active: full.qs.page !== ""
         visible: active
         sourceComponent: full.qs.page === "wifi" ? wifiPage : full.qs.page === "bluetooth" ? btPage
-                       : full.qs.page === "power" ? powerPage : null
+                       : full.qs.page === "power" ? powerPage
+                       : full.qs.page === "notifications" ? notifPage : null
         opacity: 0
         onLoaded: { opacity = 0; slideIn.restart(); }
         ParallelAnimation {
@@ -63,6 +64,7 @@ Item {
     Component { id: wifiPage; WifiPage { qs: full.qs } }
     Component { id: btPage; BluetoothPage { qs: full.qs } }
     Component { id: powerPage; PowerPage { qs: full.qs } }
+    Component { id: notifPage; NotifPage { qs: full.qs } }
 
     ColumnLayout {
         id: content
@@ -180,6 +182,14 @@ Item {
             }
         }
 
+        // Only there while a USB drive is plugged in, or just after ejecting.
+        UsbCard {
+            Layout.fillWidth: true
+            visible: full.qs.usbDrives.length > 0 || full.qs.usbBusy || full.qs.usbMsg !== ""
+            qs: full.qs
+            radiusMax: full.cfg.cornerRadius
+        }
+
         // Footer
         Rectangle {
             Layout.fillWidth: true
@@ -204,27 +214,26 @@ Item {
             PC3.Label {
                 Layout.fillWidth: true
                 elide: Text.ElideRight
-                // A USB eject result takes the line for a few seconds.
-                opacity: full.qs.usbMsg ? 1 : 0.8
-                color: full.qs.usbMsg ? (full.qs.usbMsgBad ? Kirigami.Theme.negativeTextColor : Kirigami.Theme.positiveTextColor)
-                                      : Kirigami.Theme.textColor
-                text: full.qs.usbMsg ? full.qs.usbMsg
-                    : full.qs.usbBusy ? i18n("Ejecting USB drives…")
-                    : parent.showBat
+                opacity: 0.8
+                text: parent.showBat
                       ? full.qs.batteryPercent + "%" + (full.qs.charging ? "  ·  " + i18n("Charging") : "")
                         + (full.qs.wattsText ? "  ·  " + full.qs.wattsText : "")
                       : (full.qs.netName || i18n("Not connected"))
             }
-            // Only there while a USB drive is plugged in.
+            // Notification history; a dot while there are unread ones.
             IconButton {
-                visible: full.qs.usbDrives.length > 0
-                enabled: !full.qs.usbBusy
-                opacity: enabled ? 1 : 0.5
-                iconName: "media-eject"
-                tip: full.qs.usbDrives.length === 1
-                     ? i18n("Safely remove %1", full.qs.usbDrives[0])
-                     : i18n("Safely remove all %1 USB drives", full.qs.usbDrives.length)
-                onClicked: full.qs.ejectUsb()
+                visible: full.qs.notifHost !== null
+                iconName: "notifications"
+                tip: full.qs.notifHost && full.qs.notifHost.unreadCount > 0
+                     ? i18np("Notifications (1 new)", "Notifications (%1 new)", full.qs.notifHost.unreadCount)
+                     : i18n("Notifications")
+                onClicked: full.qs.page = "notifications"
+                Rectangle {
+                    visible: full.qs.notifHost !== null && full.qs.notifHost.unreadCount > 0
+                    width: 7; height: 7; radius: 3.5
+                    anchors { top: parent.top; right: parent.right; margins: 6 }
+                    color: full.qs.accent
+                }
             }
             IconButton {
                 iconName: "document-edit"

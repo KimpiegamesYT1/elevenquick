@@ -49,38 +49,55 @@ ColumnLayout {
     Timer { id: scanHold; interval: 2500 }
     readonly property bool scanning: on && (nw.scanning || scanHold.running)
 
-    // ---- Latency: ping 1.1.1.1 once a second while this page is open and
-    // you're online. Shown as a pill on the connected network's row.
-    property real pingMs: -1          // -1 = no answer yet
-    property bool pingLost: false
-    property bool pingBusy: false
+    // ---- Latency: ping 1.1.1.1 while this page is open and you're online.
+    // Shown as a pill on the connected network's row (VPN rows show a quality pill).
     readonly property bool online: qs.netType !== ""
-    readonly property string pingText: !online ? "" : pingLost ? i18n("timeout")
-                                     : pingMs < 0 ? "…" : pingMs < 10 ? i18n("%1 ms", pingMs.toFixed(1))
-                                     : i18n("%1 ms", Math.round(pingMs))
-    readonly property color pingColor: pingLost ? Kirigami.Theme.negativeTextColor
-                                     : pingMs < 0 ? Kirigami.Theme.disabledTextColor
-                                     : pingMs < 60 ? Kirigami.Theme.positiveTextColor
-                                     : pingMs < 150 ? Kirigami.Theme.neutralTextColor
-                                     : Kirigami.Theme.negativeTextColor
-    Timer {
-        interval: 1000
-        repeat: true
-        triggeredOnStart: true
-        running: pg.online
-        onTriggered: {
-            if (pg.pingBusy)
+    Pinger { id: netPing; visible: false; qs: pg.qs; host: "1.1.1.1"; running: pg.online }
+
+    // ---- Details of the connected network: LAN/WAN address and band.
+    property string wifiDev: ""        // interface of the connected Wi-Fi
+    property string lanIp: ""
+    property string wanIp: ""
+    property bool wanFailed: false
+    property int freq: 0               // MHz
+    property int wanSerial: 0
+    readonly property string band: freq <= 0 ? "" : freq < 3000 ? "2.4 GHz" : freq < 5925 ? "5 GHz"
+                                 : freq < 7125 ? "6 GHz" : "60 GHz"
+    function readWifi() {
+        const dev = wifiDev;
+        if (!dev)
+            return;
+        qs.sh("wifiinfo " + qs.q(dev), out => {
+            if (dev !== pg.wifiDev)
                 return;
-            pg.pingBusy = true;
-            pg.qs.run("ping -c1 -W1 -n 1.1.1.1 2>/dev/null", out => {
-                pg.pingBusy = false;
-                const m = /time[=<]([\d.]+)/.exec(out || "");
-                pg.pingLost = !m;
-                if (m) pg.pingMs = parseFloat(m[1]);
-            });
-        }
+            const lan = /^lan=(.*)$/m.exec(out), f = /^freq=(\d+)/m.exec(out);
+            pg.lanIp = lan ? lan[1] : "";
+            pg.freq = f ? parseInt(f[1]) : 0;
+        });
     }
-    onOnlineChanged: { pingMs = -1; pingLost = false; }
+    function readWan() {
+        const n = ++wanSerial;      // only the newest answer counts
+        qs.sh("wanip", out => {
+            if (n !== pg.wanSerial)
+                return;
+            const m = /^wan=([0-9a-fA-F.:]+)/m.exec(out);
+            pg.wanIp = m ? m[1] : "";
+            pg.wanFailed = !m;
+        });
+    }
+    // The route changes with the network and with a VPN, so ask again then,
+    // after a moment for addresses and routes to settle.
+    function refreshWan() { wanSerial++; wanIp = ""; wanFailed = false; wanDelay.restart(); }
+    Timer { id: wanDelay; interval: 1200; onTriggered: if (pg.wifiDev) pg.readWan() }
+    onWifiDevChanged: { lanIp = ""; freq = 0; readWifi(); refreshWan(); }
+    Connections {
+        target: pg.qs
+        function onVpnNameChanged() { pg.refreshWan(); }
+        function onNetNameChanged() { pg.refreshWan(); }
+    }
+    // Roaming and DHCP can change things while the page stays open.
+    Timer { interval: 5000; repeat: true; running: pg.wifiDev !== ""; onTriggered: pg.readWifi() }
+    Timer { interval: 30000; repeat: true; running: pg.wifiDev !== ""; onTriggered: pg.readWan() }
 
     Component.onCompleted: if (on) scan()
     onOnChanged: if (on) scan()
@@ -142,8 +159,37 @@ ColumnLayout {
                     icon: "network-wireless-" + bars + (secure ? "-locked" : "")
                     title: ssid
                     highlighted: active
-                    badge: active ? pg.pingText : ""
-                    badgeColor: pg.pingColor
+                    badge: active ? netPing.text : ""
+                    badgeLevel: netPing.level
+
+                    readonly property string device: wanted && active ? model.DeviceName || "" : ""
+                    onDeviceChanged: {
+                        if (device) pg.wifiDev = device;
+                        else if (!active) pg.wifiDev = "";
+                    }
+                    Component.onCompleted: if (device) pg.wifiDev = device
+                    Component.onDestruction: if (device) pg.wifiDev = ""
+
+                    details: active ? wifiDetails : null
+                    Component {
+                        id: wifiDetails
+                        ColumnLayout {
+                            spacing: 0
+                            PC3.Label {
+                                Layout.fillWidth: true
+                                Layout.bottomMargin: Kirigami.Units.smallSpacing
+                                opacity: 0.8
+                                font: Kirigami.Theme.smallFont
+                                text: i18n("Signal %1%", row.strength) + (pg.band ? "  ·  " + pg.band : "")
+                            }
+                            CopyRow { label: i18n("LAN IP"); value: pg.lanIp }
+                            CopyRow {
+                                label: i18n("WAN IP")
+                                value: pg.wanIp
+                                placeholder: pg.wanFailed ? i18n("unavailable") : "…"
+                            }
+                        }
+                    }
                     open: pg.selected === uniqueName
                     busy: connState === pg.nw.activating || connState === pg.nw.deactivating
                     subtitle: connState === pg.nw.activating ? i18n("Connecting…")
@@ -290,41 +336,91 @@ ColumnLayout {
             model: pg.nw.model
             onCountChanged: vpnCountTimer.start()
 
-            delegate: ListRow {
+            // The model holds every network; only VPN entries get a real row,
+            // the rest stay an empty Item so the list isn't built twice.
+            delegate: Item {
                 id: vrow
                 readonly property int connState: model.ConnectionState
                 readonly property bool wanted: pg.nw.isVpn(model.Type, model.ConnectionIcon || "")
                                                && !model.Duplicate && !!model.ConnectionPath
                 readonly property bool active: connState === pg.nw.activated
-                readonly property var net: ({ itemType: model.ItemType, connectionPath: model.ConnectionPath || "",
-                                              devicePath: model.DevicePath || "", specificPath: model.SpecificPath || "" })
+                readonly property bool busy: connState === pg.nw.activating || connState === pg.nw.deactivating
+                readonly property string name: model.Name || ""
+                readonly property string uuid: model.Uuid || ""
+
+                // Address to ping through this VPN; looked up once it's up,
+                // and retried while nothing in the tunnel answers.
+                property string pingIp: ""
+                property bool pingNone: false
+                property bool resolving: false
+                function resolvePing() {
+                    if (!wanted || !active || !uuid || resolving)
+                        return;
+                    resolving = true;
+                    pg.qs.sh("vpnip " + pg.qs.q(uuid), out => {
+                        vrow.resolving = false;
+                        if (!vrow.active)
+                            return;
+                        const m = /^ip=([\d.]+)/m.exec(out);
+                        vrow.pingIp = m ? m[1] : "";
+                        vrow.pingNone = !m;
+                    });
+                }
+                Timer {
+                    interval: vrow.pingNone ? 10000 : 1000
+                    repeat: true
+                    running: vrow.wanted && vrow.active && vrow.pingIp === ""
+                    onTriggered: vrow.resolvePing()
+                }
+                Pinger { id: vpnPing; visible: false; qs: pg.qs; host: vrow.pingIp; running: vrow.wanted && vrow.active }
+                function net() {
+                    return { itemType: model.ItemType, connectionPath: model.ConnectionPath || "",
+                             devicePath: model.DevicePath || "", specificPath: model.SpecificPath || "" };
+                }
 
                 // Folded: only the VPNs that are on (or switching) stay visible.
                 visible: wanted && (pg.vpnOpen || active || busy)
+                Layout.fillWidth: true
+                implicitHeight: rowL.item ? rowL.item.implicitHeight : 0
                 onWantedChanged: vpnCountTimer.start()
                 onActiveChanged: {
                     vpnCountTimer.start();
+                    pingIp = "";
+                    pingNone = false;
                     // Connected: fold the list again, leaving just this one.
                     if (active) pg.vpnOpen = false;
                 }
                 onBusyChanged: vpnCountTimer.start()
                 Component.onCompleted: vpnCountTimer.start()
 
-                qs: pg.qs
-                icon: "network-vpn"
-                title: model.Name || ""
-                highlighted: active
-                busy: connState === pg.nw.activating || connState === pg.nw.deactivating
-                subtitle: connState === pg.nw.activating ? i18n("Connecting…")
-                        : connState === pg.nw.deactivating ? i18n("Disconnecting…")
-                        : active ? i18n("Connected") : i18n("Not connected")
+                Loader {
+                    id: rowL
+                    width: parent.width
+                    active: vrow.wanted
+                    sourceComponent: ListRow {
+                        qs: pg.qs
+                        icon: "network-vpn"
+                        title: vrow.name
+                        highlighted: vrow.active
+                        // Connection quality, measured by pinging into the tunnel.
+                        readonly property string quality: vrow.pingNone ? "none" : vpnPing.quality
+                        badge: !vrow.active ? "" : quality === "good" ? i18n("Good")
+                             : quality === "fair" ? i18n("Fair") : quality === "bad" ? i18n("Poor")
+                             : quality === "none" ? i18n("None") : "…"
+                        badgeLevel: quality || "none"
+                        busy: vrow.busy
+                        subtitle: vrow.connState === pg.nw.activating ? i18n("Connecting…")
+                                : vrow.connState === pg.nw.deactivating ? i18n("Disconnecting…")
+                                : vrow.active ? i18n("Connected") : i18n("Not connected")
 
-                onClicked: {
-                    if (busy)
-                        return;
-                    pg.error = "";
-                    if (active) pg.nw.disconnectFrom(net);
-                    else pg.nw.connectVpn(net);
+                        onClicked: {
+                            if (vrow.busy)
+                                return;
+                            pg.error = "";
+                            if (vrow.active) pg.nw.disconnectFrom(vrow.net());
+                            else pg.nw.connectVpn(vrow.net());
+                        }
+                    }
                 }
             }
         }

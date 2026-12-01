@@ -69,11 +69,18 @@ Item {
         const r = DBus.SessionBus.asyncCall({ service: service, path: path, iface: "org.freedesktop.DBus.Properties", member: "Get",
                                               arguments: [new DBus.string(sni), new DBus.string("Id")] });
         r.finished.connect(() => {
-            if (r.isError) { viaHelper = true; loadViaHelper(); return; }
+            if (r.isError) {
+                // An app may register a moment before it exports its object:
+                // try once more before switching to the (slower) helper for good.
+                if (loadTries++ < 1) { retryLoad.start(); return; }
+                viaHelper = true; loadViaHelper(); return;
+            }
             itemId = U.str(r.value);
             loadRest();
         });
     }
+    property int loadTries: 0
+    Timer { id: retryLoad; interval: 1500; onTriggered: it.loadAll() }
     function loadViaHelper() {
         host.helper("meta " + U.q(service) + " " + U.q(path), out => {
             const m = U.parseJson(out, {});
@@ -101,6 +108,11 @@ Item {
         loadIcon();
     }
 
+    // Apps without an Id are known by their first title, so a title that keeps
+    // changing (media player, unread count) doesn't lose the saved mode.
+    property string firstTitle: ""
+    onTitleChanged: if (!firstTitle && title) firstTitle = title
+
     property bool iconBusy: false
     property int sameIcon: 0              // helper runs in a row that changed nothing
     property bool iconAgain: false
@@ -122,7 +134,7 @@ Item {
                 icon = iconName || "application-x-executable";
             runHelper();
         }
-        if (status === "NeedsAttention")
+        if (status === "NeedsAttention" && !attention)
             resolveAttention();
     }
 
@@ -138,10 +150,12 @@ Item {
                 if (iconName && r.icon === iconName)
                     host.markGood(iconName);
             }
+            usedHelper = true;
             if (iconAgain) { iconAgain = false; throttle.restart(); }
         });
     }
     Timer { id: throttle; interval: 800; onTriggered: it.runHelper() }
+    property bool usedHelper: false      // icon comes from a pixmap/theme path, not a plain name
 
     function resolveAttention() {
         if (attentionName && !themePath && host.goodName(attentionName)) {
@@ -194,7 +208,8 @@ Item {
     function iconSoon() { if (!iconTimer.running) iconTimer.start(); }
     Timer {
         id: iconTimer
-        interval: Math.min(150 * Math.pow(2, it.sameIcon), 15000)
+        // Every refresh of a pixmap icon spawns a helper: wait longer for those.
+        interval: Math.min((it.usedHelper ? 1000 : 150) * Math.pow(2, it.sameIcon), 15000)
         onTriggered: it.loadIcon()
     }
 

@@ -93,11 +93,10 @@ else
         || die "Download failed."
     want=$(sed -n 's/.*"sha256": *"\([^"]*\)".*/\1/p' "$tmp/latest.json" | head -n1)
     ver=$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' "$tmp/latest.json" | head -n1)
-    if [ -n "$want" ]; then
-        got=$(sha256sum "$tmp/elevenquick.plasmoid" | cut -d' ' -f1)
-        [ "$got" = "$want" ] || die "The download does not match its checksum. Try again in a few minutes."
-        ok "Downloaded v$ver, checksum OK"
-    fi
+    [ -n "$want" ] || die "The release has no checksum. Not installing it."
+    got=$(sha256sum "$tmp/elevenquick.plasmoid" | cut -d' ' -f1)
+    [ "$got" = "$want" ] || die "The download does not match its checksum. Try again in a few minutes."
+    ok "Downloaded v$ver, checksum OK"
     SRC="$tmp/elevenquick.plasmoid"
 fi
 

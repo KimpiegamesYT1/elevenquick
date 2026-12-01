@@ -47,6 +47,8 @@ PlasmoidItem {
     Loader { id: batL; source: "backends/BatteryBackend.qml" }
     Loader { id: paL; source: "backends/AudioBackend.qml" }
     Loader { id: notifL; source: "backends/NotifBackend.qml" }
+    // Notification server + popups + history (see NotifHost.qml).
+    Loader { id: notifHostL; source: "backends/NotifHost.qml"; onLoaded: item.qs = root }
 
     function ready(l) { return l.status === Loader.Ready && l.item ? l.item : null; }
     readonly property var nw: ready(netL)
@@ -58,6 +60,7 @@ PlasmoidItem {
     readonly property var bat: ready(batL)
     readonly property var pa: { const p = ready(paL); return p && p.hasSink ? p : null; }
     readonly property var notif: ready(notifL)
+    readonly property var notifHost: ready(notifHostL)
 
     // App tray icons (StatusNotifierItems), shown in the panel
     TrayModel { id: trayModel; qs: root }
@@ -90,7 +93,9 @@ PlasmoidItem {
         stBusy = true;
         sh("state " + U.q(fallbackSections) + " " + U.q(cfg.darkScheme), out => {
             stBusy = false;
-            st = U.parseKv(out);
+            const n = U.parseKv(out);
+            if (JSON.stringify(n) !== JSON.stringify(st))
+                st = n;
         });
     }
     Timer {
@@ -154,6 +159,10 @@ PlasmoidItem {
         const s = String(st.net || ""); const i = s.indexOf(":");
         return i < 0 ? "" : s.slice(i + 1).replace(/\\:/g, ":");
     })()
+    readonly property string vpnName: nw ? nw.vpnName : String(st.vpn || "").replace(/\\:/g, ":")
+    readonly property bool vpnOn: vpnName !== ""
+    // Appended to the network/Wi-Fi subtitle so an active VPN is always visible.
+    readonly property string vpnSuffix: vpnOn ? "  ·  " + i18n("VPN") : ""
     readonly property string netIcon: airplane ? "network-flightmode-on"
         : netType === "wifi" ? "network-wireless"
         : netType === "ethernet" ? "network-wired-activated"
@@ -233,7 +242,7 @@ PlasmoidItem {
     readonly property int batteryPercent: bat ? bat.percent : Number(st.bat || 0)
     readonly property bool charging: bat ? bat.charging : st.charging === "1"
     readonly property string batteryIcon: hasBattery
-        ? "battery-" + ("00" + Math.round(batteryPercent / 10) * 10).slice(-3) + (charging ? "-charging" : "")
+        ? "battery-" + ("00" + Math.round(batteryPercent / 10) * 10).slice(-3) + ((charging || (bat && bat.full && bat.pluggedIn)) ? "-charging" : "")
         : "battery-missing"
 
     property real pendingVol: -1
@@ -252,8 +261,13 @@ PlasmoidItem {
     property bool usbBusy: false
     property string usbMsg: ""
     property bool usbMsgBad: false
+    property bool usbPolling: false
     function refreshUsb() {
+        if (usbPolling)
+            return;
+        usbPolling = true;
         sh("usb", out => {
+            usbPolling = false;
             const a = String(out || "").split("\n").filter(l => l.startsWith("drive=")).map(l => l.slice(6).trim());
             if (JSON.stringify(a) !== JSON.stringify(usbDrives))
                 usbDrives = a;
@@ -288,12 +302,26 @@ PlasmoidItem {
 
     // --------------------------------------------------- custom tile state
     property var customState: ({})   // index -> bool
-    onCustomTilesChanged: customState = ({})
+    property var customBusy: ({})    // index -> true while its check runs
+    property var customHold: ({})    // index -> time until a click's value stays
+    onCustomTilesChanged: { customState = ({}); customHold = ({}); }
     function refreshCustom() {
         customTiles.forEach((t, i) => {
-            if (t.stateCmd) sh("check " + U.q(t.stateCmd), out => {
+            if (!t.stateCmd || customBusy[i])
+                return;
+            customBusy[i] = true;
+            const cmd = t.stateCmd;
+            sh("check " + U.q(cmd), out => {
+                customBusy[i] = false;
+                // Tile list edited meanwhile, or just clicked: ignore this result.
+                const now = customTiles[i];
+                if (!now || now.stateCmd !== cmd || (customHold[i] || 0) > Date.now())
+                    return;
+                const v = out.trim() === "1";
+                if (customState[i] === v)
+                    return;
                 const o = Object.assign({}, customState);
-                o[i] = out.trim() === "1";
+                o[i] = v;
                 customState = o;
             });
         });
@@ -378,7 +406,16 @@ PlasmoidItem {
     Timer {
         id: volTimer
         interval: 60
-        onTriggered: root.sh("vol " + Math.round(root.pendingVol * 100), () => { root.pendingVol = -1; root.refreshFallback(); })
+        onTriggered: {
+            const f = root.pendingVol;
+            if (f < 0)
+                return;
+            // Only let go of the value if no newer one was set meanwhile.
+            root.sh("vol " + Math.round(f * 100), () => {
+                if (root.pendingVol === f) root.pendingVol = -1;
+                root.refreshFallback();
+            });
+        }
     }
     Timer {
         id: brightTimer
@@ -417,7 +454,8 @@ PlasmoidItem {
         const o = Object.assign({}, customState);
         o[i] = !on;
         customState = o;
-        if (c) sh("run " + U.q(c), () => { if (t.stateCmd) refreshCustom(); });
+        customHold[i] = Date.now() + 5000;
+        if (c) sh("run " + U.q(c), () => { customHold[i] = 0; if (t.stateCmd) refreshCustom(); });
     }
 
     function toggleTile(key) {
@@ -453,12 +491,12 @@ PlasmoidItem {
         case "network": {
             const c = netType !== "";
             const kind = netType === "wifi" ? i18n("Wi-Fi") : netType === "ethernet" ? i18n("Ethernet") : i18n("Connected");
-            return { label: c ? netName : i18n("Network"), sub: c ? kind : i18n("Not connected"), icon: netIcon,
+            return { label: c ? netName : i18n("Network"), sub: (c ? kind : i18n("Not connected")) + vpnSuffix, icon: netIcon,
                      active: c, available: netHw, settings: "kcm_networkmanagement",
                      page: (nw && wifiHw) ? "wifi" : "", hidden: mergeNet };
         }
         case "wifi":
-            return { label: i18n("Wi-Fi"), sub: wifiOn && netType === "wifi" ? netName : onOff(wifiOn),
+            return { label: i18n("Wi-Fi"), sub: (wifiOn && netType === "wifi" ? netName : onOff(wifiOn)) + (mergeNet ? vpnSuffix : ""),
                      icon: wifiOn ? "network-wireless" : "network-wireless-disconnected",
                      active: wifiOn, available: wifiHw, settings: "kcm_networkmanagement", page: nw ? "wifi" : "",
                      span: mergeNet ? 2 : 1 };
@@ -493,8 +531,12 @@ PlasmoidItem {
                      active: darkOn, available: darkHw, settings: "kcm_colors" };
         case "dnd": {
             const on = notif ? notif.active : false;
-            return { label: i18n("Do not disturb"), sub: onOff(on), icon: on ? "notifications-disabled" : "notifications",
-                     active: on, available: notif !== null, settings: "kcm_notifications" };
+            const unread = notifHost ? notifHost.unreadCount : 0;
+            return { label: i18n("Do not disturb"),
+                     sub: !on && unread > 0 ? i18np("1 new notification", "%1 new notifications", unread) : onOff(on),
+                     icon: on ? "notifications-disabled" : "notifications",
+                     active: on, available: notif !== null, settings: "kcm_notifications",
+                     page: notifHost ? "notifications" : "" };
         }
         case "mic":
             return { label: i18n("Microphone"), sub: micMuted ? i18n("Muted") : i18n("On"),
@@ -522,6 +564,7 @@ PlasmoidItem {
     toolTipSubText: {
         const parts = [];
         if (netName) parts.push(netName);
+        if (vpnOn) parts.push(i18n("VPN: %1", vpnName));
         if (hasVolume) parts.push(i18n("Volume %1%", Math.round(volume * 100)) + (muted ? " (" + i18n("muted") + ")" : ""));
         if (hasBattery) parts.push(i18n("Battery %1%", batteryPercent));
         return parts.join("  ·  ");

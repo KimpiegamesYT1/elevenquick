@@ -18,8 +18,14 @@ Rectangle {
     property bool busy: false
     // Small pill on the right (e.g. "12 ms"), with a coloured dot.
     property string badge: ""
-    property color badgeColor: Kirigami.Theme.textColor
+    property string badgeLevel: "none"   // "good", "fair", "bad" or "none"
+    readonly property color badgeColor: badgeLevel === "good" ? Kirigami.Theme.positiveTextColor
+                                      : badgeLevel === "fair" ? Kirigami.Theme.neutralTextColor
+                                      : badgeLevel === "bad" ? Kirigami.Theme.negativeTextColor
+                                      : Kirigami.Theme.disabledTextColor
     default property alias extra: extraArea.data
+    // Optional block under the status line, shown whether or not the row is open.
+    property Component details: null
 
     signal clicked()
 
@@ -113,6 +119,15 @@ Rectangle {
                 cursorShape: Qt.PointingHandCursor
                 onClicked: row.clicked()
             }
+        }
+
+        Loader {
+            Layout.fillWidth: true
+            Layout.leftMargin: Kirigami.Units.smallSpacing
+            Layout.rightMargin: Kirigami.Units.smallSpacing
+            active: row.details !== null
+            visible: active
+            sourceComponent: row.details
         }
 
         RowLayout {

@@ -25,8 +25,13 @@ Item {
     property var hidden: []
     property Item menuAnchor: null
     property var currentMenu: null
+    // True while an app menu opened from the arrow box is up: the box then
+    // stays open instead of hiding when the menu takes focus.
+    property bool menuOpen: false
+    property bool menuUsed: false
 
     signal closeOverflow()
+    signal refocusOverflow()
 
     readonly property var modes: U.parseMap(cfg.trayModes)
     readonly property int defMode: cfg.trayDefault
@@ -65,6 +70,7 @@ Item {
             const m = Object.assign({}, tray.byKey);
             delete m[object.key];
             tray.byKey = m;
+            if (tray.dragging === object.key) tray.dragging = "";
             tray.recalcLater();
         }
     }
@@ -87,7 +93,7 @@ Item {
             const have = [];
             for (let i = 0; i < entries.count; i++)
                 have.push(entries.get(i).entry);
-            want.forEach(e => { if (have.indexOf(e) < 0) entries.append({ entry: e }); });
+            want.forEach(e => { if (have.indexOf(e) < 0) { have.push(e); entries.append({ entry: e }); } });
         });
     }
 
@@ -138,7 +144,7 @@ Item {
     Timer { id: recalcTimer; interval: 30; onTriggered: tray.recalc() }
 
     function dataOf(k) { return byKey[k] || null; }
-    function idOf(k) { const d = dataOf(k); return d ? (d.itemId || d.title || k) : k; }
+    function idOf(k) { const d = dataOf(k); return d ? (d.itemId || d.firstTitle || k) : k; }
     function modeOf(id) { return modes[id] || ["auto", "shown", "hidden"][defMode] || "auto"; }
 
     function recalc() {
@@ -151,7 +157,8 @@ Item {
         keys.forEach(k => {
             const d = byKey[k];
             const id = idOf(k);
-            if (known[id] === undefined || (d.title && known[id] !== d.title && known[id] === id)) {
+            // Ids that are only the bus address change every session: don't store them.
+            if (id !== k && (known[id] === undefined || (d.title && known[id] !== d.title && known[id] === id))) {
                 known[id] = d.title || id;
                 knownChanged = true;
             }
@@ -175,9 +182,15 @@ Item {
     // Drag and drop between the panel and the arrow box.
     readonly property string dragMime: "application/x-elevenquick-tray"
     property string dragging: ""      // key of the icon being dragged, or ""
-    function pin(k) { if (k) setMode(idOf(k), "shown"); }
+    function pin(k) {
+        if (!k)
+            return;
+        dragging = "";
+        setMode(idOf(k), "shown");
+        cfg.trayDragTipSeen = true;
+    }
     // Back to the default, unless the default is "always show": then hide it.
-    function unpin(k) { if (k) setMode(idOf(k), defMode === 1 ? "hidden" : "default"); }
+    function unpin(k) { dragging = ""; if (k) setMode(idOf(k), defMode === 1 ? "hidden" : "default"); }
 
     function setMode(id, mode) {
         const m = Object.assign({}, modes);
@@ -219,15 +232,23 @@ Item {
             d.scroll(Math.round(delta), horizontal ? "horizontal" : "vertical");
     }
 
-    function contextMenu(k, item) {
+    // keepBox: a right-click in the arrow box. With a D-Bus menu we draw it
+    // ourselves next to the icon and leave the box open; apps that show their
+    // own menu window still close it (that window would hide it anyway).
+    function contextMenu(k, item, keepBox) {
         const d = dataOf(k);
         if (!d)
             return;
-        const anchor = anchorFor(item);
-        if (item.inPopup)
+        const keep = !!keepBox && item.inPopup && !!d.menu;
+        const anchor = keep ? item : anchorFor(item);
+        if (item.inPopup && !keep)
             closeOverflow();
         if (d.menu) {
-            d.loadMenu(tree => { if (tree.length) showMenu(tree, d, anchor); });
+            d.loadMenu(tree => {
+                // The app (or the box) may be gone by now.
+                if (tree.length && dataOf(k) === d && anchor && anchor.visible)
+                    showMenu(tree, d, anchor, keep);
+            });
         } else {
             const p = xy(anchor);
             d.contextMenu(p[0], p[1]);
@@ -237,15 +258,37 @@ Item {
     Component { id: menuComp; PlasmaExtras.Menu { placement: tray.placement } }
     Component { id: itemComp; PlasmaExtras.MenuItem {} }
 
-    function showMenu(tree, d, anchor) {
+    function showMenu(tree, d, anchor, inBox) {
         if (currentMenu) {
             currentMenu.destroy();
             currentMenu = null;
         }
+        menuDone.stop();
+        menuOpen = false;
         const m = menuComp.createObject(tray, { visualParent: anchor });
         build(m, tree, d);
         currentMenu = m;
+        if (inBox) {
+            menuUsed = false;
+            menuOpen = true;
+            m.statusChanged.connect(() => {
+                if (m.status === PlasmaExtras.Menu.Closed && currentMenu === m)
+                    menuDone.restart();
+            });
+        }
         m.openRelative();
+    }
+    // Once the menu is gone: an entry was picked or the click went elsewhere
+    // -> close the box too; dismissed with the mouse over the box -> give the
+    // box focus back so clicking outside later still hides it.
+    Timer {
+        id: menuDone
+        interval: 120
+        onTriggered: {
+            tray.menuOpen = false;
+            if (tray.menuUsed) tray.closeOverflow();
+            else tray.refocusOverflow();
+        }
     }
 
     function build(menu, nodes, d) {
@@ -267,7 +310,7 @@ Item {
                 build(sub, n.children, d);
             } else {
                 const id = n.id;
-                mi.clicked.connect(() => d.menuEvent(id));
+                mi.clicked.connect(() => { tray.menuUsed = true; d.menuEvent(id); });
             }
         });
     }

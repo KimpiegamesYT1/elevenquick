@@ -15,6 +15,8 @@ Item {
     // Main active connection: "wifi", "ethernet", "other" or "" when offline.
     property string netType: ""
     property string netName: ""
+    // Name of the first connected VPN/WireGuard profile, "" when none.
+    property string vpnName: ""
 
     // Sorted list of everything NetworkManager knows; the Wi-Fi page filters it.
     readonly property alias model: proxy
@@ -38,8 +40,10 @@ Item {
             readonly property int type: model.Type
             readonly property int state: model.ConnectionState
             readonly property string name: model.Name || ""
+            readonly property string icon: model.ConnectionIcon || ""
             onStateChanged: recompute.restart()
             onNameChanged: recompute.restart()
+            onIconChanged: recompute.restart()
         }
         onObjectAdded: recompute.restart()
         onObjectRemoved: recompute.restart()
@@ -53,8 +57,11 @@ Item {
                            : t === PlasmaNM.Enums.Wireless ? 1
                            : (t === PlasmaNM.Enums.Gsm || t === PlasmaNM.Enums.Cdma || t === PlasmaNM.Enums.Bluetooth) ? 2 : -1;
             let best = null;
+            let vpn = "";
             for (let i = 0; i < rows.count; i++) {
                 const r = rows.objectAt(i);
+                if (r && r.state === PlasmaNM.Enums.Activated && !vpn && nb.isVpn(r.type, r.icon))
+                    vpn = r.name;
                 if (!r || r.state !== PlasmaNM.Enums.Activated || rank(r.type) < 0)
                     continue;
                 if (!best || rank(r.type) < rank(best.type))
@@ -63,6 +70,7 @@ Item {
             nb.netType = !best ? "" : best.type === PlasmaNM.Enums.Wired ? "ethernet"
                        : best.type === PlasmaNM.Enums.Wireless ? "wifi" : "other";
             nb.netName = best ? best.name : "";
+            nb.vpnName = vpn;
         }
     }
 

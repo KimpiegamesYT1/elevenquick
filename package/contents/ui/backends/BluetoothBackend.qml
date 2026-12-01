@@ -56,7 +56,8 @@ Item {
             }
             a.sort((x, y) => (x.connected === y.connected) ? x.name.toLowerCase().localeCompare(y.name.toLowerCase())
                                                            : (x.connected ? -1 : 1));
-            bb.devices = a;
+            if (JSON.stringify(a) !== JSON.stringify(bb.devices))
+                bb.devices = a;
         }
     }
 

@@ -9,17 +9,15 @@ Item {
     property string source
     property int iconSize: Kirigami.Units.iconSizes.smallMedium
     property bool inPopup: false
-    property bool showPin: false
 
     signal used()        // left/middle click: lets the overflow box close
-    signal pinClicked()
 
     readonly property var d: tray.dataOf(source)
     readonly property bool attention: !!d && d.status === "NeedsAttention"
     readonly property string normalIcon: (d && d.icon) || "application-x-executable"
     readonly property string attentionIcon: (d && d.attention) || normalIcon
 
-    implicitWidth: iconSize + Kirigami.Units.smallSpacing * (inPopup ? 3 : 2)
+    implicitWidth: iconSize + Kirigami.Units.smallSpacing * 3
     implicitHeight: implicitWidth
 
     // Drag the icon between the panel and the arrow box to pin or unpin it.
@@ -82,7 +80,7 @@ Item {
             onContainsMouseChanged: if (containsMouse && ti.d) ti.d.loadTip()
             onClicked: mouse => {
                 if (mouse.button === Qt.RightButton) {
-                    ti.tray.contextMenu(ti.source, ti);
+                    ti.tray.contextMenu(ti.source, ti, true);
                 } else if (mouse.button === Qt.MiddleButton) {
                     ti.tray.secondaryActivate(ti.source, ti);
                     ti.used();
@@ -95,28 +93,6 @@ Item {
                 const horiz = wheel.angleDelta.x !== 0 && wheel.angleDelta.y === 0;
                 ti.tray.scroll(ti.source, horiz ? wheel.angleDelta.x : wheel.angleDelta.y, horiz);
             }
-        }
-    }
-
-    // Small "pin to panel" button (overflow box only)
-    Rectangle {
-        visible: ti.showPin && (ma.containsMouse || pinArea.containsMouse)
-        anchors { top: parent.top; right: parent.right; margins: -2 }
-        width: 16; height: 16; radius: 8
-        color: Kirigami.Theme.highlightColor
-        Kirigami.Icon {
-            anchors.centerIn: parent
-            width: 10; height: 10
-            source: "window-pin"
-            color: Kirigami.Theme.highlightedTextColor
-            isMask: true
-        }
-        MouseArea {
-            id: pinArea
-            anchors.fill: parent
-            anchors.margins: -2
-            hoverEnabled: true
-            onClicked: ti.pinClicked()
         }
     }
 }

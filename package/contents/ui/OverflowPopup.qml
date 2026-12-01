@@ -15,13 +15,15 @@ PlasmaCore.Dialog {
     location: Plasmoid.location
     type: PlasmaCore.Dialog.PopupMenu
     flags: Qt.WindowStaysOnTopHint
-    hideOnWindowDeactivate: true
+    hideOnWindowDeactivate: !dlg.tray.menuOpen
 
     mainItem: Item {
         implicitWidth: col.implicitWidth + Kirigami.Units.smallSpacing * 2
         implicitHeight: col.implicitHeight + Kirigami.Units.smallSpacing * 2
         width: implicitWidth
         height: implicitHeight
+
+        HoverHandler { id: boxHover }
 
         // Drop a pinned panel icon in here to unpin it.
         DropArea {
@@ -44,6 +46,13 @@ PlasmaCore.Dialog {
         Connections {
             target: dlg.tray
             function onCloseOverflow() { dlg.visible = false; }
+            function onRefocusOverflow() {
+                if (!dlg.visible) return;
+                if (boxHover.hovered) dlg.requestActivate();
+                else dlg.visible = false;
+            }
+            // Last icon pinned: nothing left to show, and the arrow hides.
+            function onHiddenChanged() { if (dlg.tray.hidden.length === 0 && dlg.tray.dragging === "") dlg.visible = false; }
         }
 
         ColumnLayout {
@@ -51,7 +60,37 @@ PlasmaCore.Dialog {
             anchors.centerIn: parent
             spacing: Kirigami.Units.smallSpacing
 
+            // One-time hint, until the first icon is dragged to the panel (or it's closed).
+            RowLayout {
+                visible: !Plasmoid.configuration.trayDragTipSeen
+                Layout.fillWidth: true
+                Layout.maximumWidth: Math.max(grid.implicitWidth, Kirigami.Units.gridUnit * 10)
+                spacing: Kirigami.Units.smallSpacing
+                PC3.Label {
+                    Layout.fillWidth: true
+                    text: i18n("Tip: drag an icon to the panel to pin it")
+                    font: Kirigami.Theme.smallFont
+                    wrapMode: Text.WordWrap
+                    opacity: 0.75
+                }
+                Kirigami.Icon {
+                    source: "window-close"
+                    implicitWidth: Kirigami.Units.iconSizes.small
+                    implicitHeight: implicitWidth
+                    opacity: tipClose.containsMouse ? 1 : 0.6
+                    MouseArea {
+                        id: tipClose
+                        anchors.fill: parent
+                        anchors.margins: -3
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: Plasmoid.configuration.trayDragTipSeen = true
+                    }
+                }
+            }
+
             GridLayout {
+                id: grid
                 columns: Math.max(1, Math.min(Plasmoid.configuration.trayPopupColumns, dlg.tray.hidden.length))
                 rowSpacing: 2
                 columnSpacing: 2
@@ -61,10 +100,8 @@ PlasmaCore.Dialog {
                         tray: dlg.tray
                         source: modelData
                         inPopup: true
-                        showPin: true
                         iconSize: Kirigami.Units.iconSizes.smallMedium
                         onUsed: dlg.visible = false
-                        onPinClicked: dlg.tray.setMode(dlg.tray.idOf(modelData), "shown")
                     }
                 }
             }

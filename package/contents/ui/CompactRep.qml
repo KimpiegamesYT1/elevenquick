@@ -35,9 +35,12 @@ Item {
         }
     }
 
-    Layout.minimumWidth: vertical ? 0 : layout.implicitWidth
+    // Breathing room before the first and after the last icon.
+    readonly property int edgePad: Kirigami.Units.smallSpacing * 2
+
+    Layout.minimumWidth: vertical ? 0 : layout.implicitWidth + edgePad * 2
     Layout.preferredWidth: Layout.minimumWidth
-    Layout.minimumHeight: vertical ? layout.implicitHeight : 0
+    Layout.minimumHeight: vertical ? layout.implicitHeight + edgePad * 2 : 0
     Layout.preferredHeight: Layout.minimumHeight
 
     // Drop an icon from the arrow box anywhere on the widget to pin it.
@@ -64,16 +67,17 @@ Item {
         id: layout
         anchors.centerIn: parent
         flow: compact.vertical ? GridLayout.TopToBottom : GridLayout.LeftToRight
-        rowSpacing: 0
-        columnSpacing: 0
+        rowSpacing: Kirigami.Units.smallSpacing
+        columnSpacing: Kirigami.Units.smallSpacing
 
         // ---- Overflow arrow ----------------------------------------------
         Item {
             id: arrowBtn
             // Also shown during a drag, so there is always somewhere to drop to unpin.
             visible: compact.trayOn && (compact.tray.hidden.length > 0 || compact.tray.dragging !== "")
-            implicitWidth: compact.vertical ? compact.thickness : Math.round(compact.iconSize * 0.9)
-            implicitHeight: compact.vertical ? Math.round(compact.iconSize * 0.9) : compact.thickness
+            readonly property int span: compact.iconSize + Kirigami.Units.smallSpacing * 2
+            implicitWidth: compact.vertical ? compact.thickness : span
+            implicitHeight: compact.vertical ? span : compact.thickness
             property bool wasOpen: false
             Component.onCompleted: compact.tray.menuAnchor = arrowBtn
 
@@ -162,6 +166,24 @@ Item {
                         source: modelData
                         Layout.preferredWidth: compact.iconSize
                         Layout.preferredHeight: compact.iconSize
+
+                        // Small lock on the network icon while a VPN is connected.
+                        Rectangle {
+                            visible: compact.qs.vpnOn && compact.cfg.compactShowNetwork && index === 0
+                            width: Math.round(parent.width * 0.55)
+                            height: width
+                            radius: width / 2
+                            anchors { right: parent.right; bottom: parent.bottom; margins: -2 }
+                            color: compact.qs.accent
+                            Kirigami.Icon {
+                                anchors.centerIn: parent
+                                width: Math.round(parent.width * 0.7)
+                                height: width
+                                source: "object-locked"
+                                color: compact.qs.onAccent
+                                isMask: true
+                            }
+                        }
                     }
                 }
             }

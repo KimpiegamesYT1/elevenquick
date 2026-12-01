@@ -34,8 +34,9 @@ state() {
                 if nmcli -t -f TYPE device 2>/dev/null | grep -qx wifi; then echo wifihw=1; else echo wifihw=0; fi
                 if [ "$(nmcli radio wifi 2>/dev/null)" = enabled ]; then echo wifi=1; else echo wifi=0; fi
                 if [ "$(nmcli -t -f WIFI,WWAN radio 2>/dev/null)" = "disabled:disabled" ]; then echo airplane=1; else echo airplane=0; fi
-                echo "net=$(nmcli -t -f TYPE,NAME connection show --active 2>/dev/null \
-                    | grep -E '^(802-3-ethernet|802-11-wireless|gsm|bluetooth):' | head -n1)"
+                act=$(nmcli -t -f TYPE,NAME connection show --active 2>/dev/null)
+                echo "net=$(printf '%s\n' "$act" | grep -E '^(802-3-ethernet|802-11-wireless|gsm|bluetooth):' | head -n1)"
+                echo "vpn=$(printf '%s\n' "$act" | grep -E '^(vpn|wireguard):' | head -n1 | cut -d: -f2-)"
             else
                 echo nethw=0; echo wifihw=0; echo airplanehw=0
             fi ;;
@@ -104,7 +105,39 @@ state() {
     done
 }
 
+# Address to ping for an active VPN ($1 = connection UUID). Public VPN endpoints
+# usually drop pings, so this looks for the server's address inside the tunnel:
+# the gateway, a private DNS server, or the .1 of our own tunnel subnet.
+# Prints ip=<first one that answers>, or nothing when none does.
+vpnip() {
+    info=$(nmcli -t -f IP4.ADDRESS,IP4.GATEWAY,IP4.DNS connection show "$1" 2>/dev/null)
+    own=$(printf '%s\n' "$info" | sed -n 's/^IP4\.ADDRESS[^:]*://p' | head -n1 | cut -d/ -f1)
+    {
+        printf '%s\n' "$info" | sed -n 's/^IP4\.GATEWAY:\([0-9]\)/\1/p'
+        printf '%s\n' "$info" | sed -n 's/^IP4\.DNS[^:]*://p' \
+            | grep -E '^(10|192\.168|172\.(1[6-9]|2[0-9]|3[01])|100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7]))\.'
+        [ -n "$own" ] && echo "${own%.*}.1"
+    } | awk -v own="$own" '$0 != "" && $0 != "0.0.0.0" && $0 != own && !seen[$0]++' |
+    while read -r ip; do
+        if ping -c1 -W1 -n "$ip" >/dev/null 2>&1; then echo "ip=$ip"; break; fi
+    done
+}
+
+# LAN address and frequency (MHz) of the connected Wi-Fi interface $1.
+wifiinfo() {
+    echo "lan=$(nmcli -g IP4.ADDRESS device show "$1" 2>/dev/null | cut -d/ -f1 | cut -d' ' -f1 | head -n1)"
+    echo "freq=$(nmcli -t -f IN-USE,FREQ device wifi list ifname "$1" --rescan no 2>/dev/null \
+        | sed -n 's/^\*:\([0-9]*\).*/\1/p' | head -n1)"
+}
+
 case "$1" in
+    vpnip)
+        vpnip "$2" ;;
+    wifiinfo)
+        wifiinfo "$2" ;;
+    wanip)
+        # Our public address, as Cloudflare sees it.
+        echo "wan=$(curl -fsS -m 5 https://1.1.1.1/cdn-cgi/trace 2>/dev/null | sed -n 's/^ip=//p')" ;;
     state)
         state "$2" "$3" ;;
     wifi)
