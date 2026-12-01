@@ -49,6 +49,39 @@ ColumnLayout {
     Timer { id: scanHold; interval: 2500 }
     readonly property bool scanning: on && (nw.scanning || scanHold.running)
 
+    // ---- Latency: ping 1.1.1.1 once a second while this page is open and
+    // you're online. Shown as a pill on the connected network's row.
+    property real pingMs: -1          // -1 = no answer yet
+    property bool pingLost: false
+    property bool pingBusy: false
+    readonly property bool online: qs.netType !== ""
+    readonly property string pingText: !online ? "" : pingLost ? i18n("timeout")
+                                     : pingMs < 0 ? "…" : pingMs < 10 ? i18n("%1 ms", pingMs.toFixed(1))
+                                     : i18n("%1 ms", Math.round(pingMs))
+    readonly property color pingColor: pingLost ? Kirigami.Theme.negativeTextColor
+                                     : pingMs < 0 ? Kirigami.Theme.disabledTextColor
+                                     : pingMs < 60 ? Kirigami.Theme.positiveTextColor
+                                     : pingMs < 150 ? Kirigami.Theme.neutralTextColor
+                                     : Kirigami.Theme.negativeTextColor
+    Timer {
+        interval: 1000
+        repeat: true
+        triggeredOnStart: true
+        running: pg.online
+        onTriggered: {
+            if (pg.pingBusy)
+                return;
+            pg.pingBusy = true;
+            pg.qs.run("ping -c1 -W1 -n 1.1.1.1 2>/dev/null", out => {
+                pg.pingBusy = false;
+                const m = /time[=<]([\d.]+)/.exec(out || "");
+                pg.pingLost = !m;
+                if (m) pg.pingMs = parseFloat(m[1]);
+            });
+        }
+    }
+    onOnlineChanged: { pingMs = -1; pingLost = false; }
+
     Component.onCompleted: if (on) scan()
     onOnChanged: if (on) scan()
 
@@ -109,6 +142,8 @@ ColumnLayout {
                     icon: "network-wireless-" + bars + (secure ? "-locked" : "")
                     title: ssid
                     highlighted: active
+                    badge: active ? pg.pingText : ""
+                    badgeColor: pg.pingColor
                     open: pg.selected === uniqueName
                     busy: connState === pg.nw.activating || connState === pg.nw.deactivating
                     subtitle: connState === pg.nw.activating ? i18n("Connecting…")

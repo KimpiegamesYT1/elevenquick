@@ -16,6 +16,9 @@ Rectangle {
     property bool highlighted: false   // connected
     property bool open: false
     property bool busy: false
+    // Small pill on the right (e.g. "12 ms"), with a coloured dot.
+    property string badge: ""
+    property color badgeColor: Kirigami.Theme.textColor
     default property alias extra: extraArea.data
 
     signal clicked()
@@ -45,7 +48,8 @@ Rectangle {
             implicitHeight: topRow.implicitHeight
             RowLayout {
                 id: topRow
-                anchors { left: parent.left; right: parent.right; leftMargin: Kirigami.Units.smallSpacing }
+                anchors { left: parent.left; right: parent.right
+                          leftMargin: Kirigami.Units.smallSpacing; rightMargin: Kirigami.Units.smallSpacing }
                 spacing: Kirigami.Units.largeSpacing
                 Kirigami.Icon {
                     source: row.icon
@@ -69,6 +73,30 @@ Rectangle {
                         text: row.subtitle
                         textFormat: Text.PlainText
                         elide: Text.ElideRight
+                    }
+                }
+                Rectangle {
+                    visible: row.badge !== ""
+                    // Width from the widest likely text, so it doesn't wobble; content centred.
+                    implicitWidth: 7 + 5 + badgeMetrics.advanceWidth + 20
+                    implicitHeight: badgeRow.implicitHeight + 6
+                    radius: height / 2
+                    color: Qt.rgba(row.badgeColor.r, row.badgeColor.g, row.badgeColor.b, 0.15)
+                    Behavior on color { ColorAnimation { duration: Kirigami.Units.longDuration } }
+                    RowLayout {
+                        id: badgeRow
+                        anchors.centerIn: parent
+                        spacing: 5
+                        Rectangle {
+                            implicitWidth: 7; implicitHeight: 7; radius: 3.5
+                            color: row.badgeColor
+                            Behavior on color { ColorAnimation { duration: Kirigami.Units.longDuration } }
+                        }
+                        PC3.Label {
+                            text: row.badge
+                            font: Kirigami.Theme.smallFont
+                            TextMetrics { id: badgeMetrics; font: Kirigami.Theme.smallFont; text: "888 ms" }
+                        }
                     }
                 }
                 PC3.BusyIndicator {
