@@ -169,6 +169,7 @@ That's about **85× less background CPU** with the popup closed.
 - **Fork:** every process `plasmashell` started was traced for 60 s with `strace -f -e trace=execve` while v2.0.0 was running with the popup closed. The widget started 5 `tray.py icon` runs (one app animating its tray icon), and nothing else. One such run costs 47 ms of CPU (median of 15).
 - The fork's count depends on your tray apps: apps that never change their icon cause no runs at all.
 - The "popup open" numbers come from the poll intervals in each version's code, not from a live trace.
+- The original was not traced live inside Plasma (that would have meant swapping versions and restarting Plasma twice). Its numbers are worked out from real runs of its own helpers at the intervals its code uses. The fork's numbers are a live measurement.
 
 </details>
 
