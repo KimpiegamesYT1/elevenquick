@@ -29,7 +29,9 @@ Rectangle {
     Behavior on border.color { ColorAnimation { duration: Kirigami.Units.longDuration } }
 
     // Fade in when a drive shows up.
-    onVisibleChanged: if (visible) appear.restart()
+    // Not onVisibleChanged: that also fires when coming back from a sub-page.
+    readonly property bool present: count > 0 || busy || done
+    onPresentChanged: if (present) appear.restart()
     NumberAnimation { id: appear; target: card; property: "opacity"; from: 0; to: 1
                       duration: Kirigami.Units.longDuration; easing.type: Easing.OutCubic }
 

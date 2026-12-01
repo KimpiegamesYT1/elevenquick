@@ -21,7 +21,8 @@ dprop() {
 
 # Whole USB storage drives (not their partitions), e.g. /dev/sda.
 usb_disks() {
-    lsblk -dnrpo PATH,TRAN,TYPE 2>/dev/null | awk '$2 == "usb" && $3 == "disk" {print $1}'
+    # Size 0 is a card reader with no card in it.
+    lsblk -dnbrpo PATH,TRAN,TYPE,SIZE 2>/dev/null | awk '$2 == "usb" && $3 == "disk" && $4 > 0 {print $1}'
 }
 
 # Fallback state. $1 = space-separated sections to read, $2 = dark scheme name.
@@ -206,6 +207,11 @@ case "$1" in
             bad=""
             for p in $(lsblk -nrpo PATH,MOUNTPOINT "$d" | awk '$2 != "" {print $1}'); do
                 udisksctl unmount --no-user-interaction -b "$p" >/dev/null 2>&1 || bad=1
+            done
+            # An unlocked encrypted partition keeps the drive busy until locked.
+            # (Fails harmlessly on one that was never unlocked.)
+            for p in $(lsblk -nrpo PATH,FSTYPE "$d" | awk '$2 == "crypto_LUKS" {print $1}'); do
+                udisksctl lock --no-user-interaction -b "$p" >/dev/null 2>&1
             done
             if [ -z "$bad" ] && udisksctl power-off --no-user-interaction -b "$d" >/dev/null 2>&1; then
                 n=$((n + 1))

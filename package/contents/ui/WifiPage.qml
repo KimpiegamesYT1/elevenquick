@@ -6,6 +6,7 @@ import QtQuick.Layouts
 import org.kde.plasma.plasmoid
 import org.kde.kirigami as Kirigami
 import org.kde.plasma.components as PC3
+import "backends"
 
 ColumnLayout {
     id: pg
@@ -16,6 +17,8 @@ ColumnLayout {
 
     property string selected: ""   // expanded row (unique name)
     property string askPw: ""      // row showing the password box
+    // Kept here, not in the row: a re-sort hands the box to another delegate.
+    property string pwText: ""
     property string error: ""
     property int shownCount: 0
 
@@ -49,6 +52,11 @@ ColumnLayout {
     Timer { id: scanHold; interval: 2500 }
     readonly property bool scanning: on && (nw.scanning || scanHold.running)
 
+    // The page's own runner, so answers still under way when it closes are
+    // dropped instead of landing on a destroyed page.
+    Exec { id: exec }
+    function sh(args, cb) { exec.run("sh " + qs.q(qs.scriptPath) + " " + args, cb); }
+
     // ---- Latency: ping 1.1.1.1 while this page is open and you're online.
     // Shown as a pill on the connected network's row (VPN rows show a quality pill).
     readonly property bool online: qs.netType !== ""
@@ -67,7 +75,7 @@ ColumnLayout {
         const dev = wifiDev;
         if (!dev)
             return;
-        qs.sh("wifiinfo " + qs.q(dev), out => {
+        sh("wifiinfo " + qs.q(dev), out => {
             if (dev !== pg.wifiDev)
                 return;
             const lan = /^lan=(.*)$/m.exec(out), f = /^freq=(\d+)/m.exec(out);
@@ -77,7 +85,7 @@ ColumnLayout {
     }
     function readWan() {
         const n = ++wanSerial;      // only the newest answer counts
-        qs.sh("wanip", out => {
+        sh("wanip", out => {
             if (n !== pg.wanSerial)
                 return;
             const m = /^wan=([0-9a-fA-F.:]+)/m.exec(out);
@@ -96,10 +104,11 @@ ColumnLayout {
         function onNetNameChanged() { pg.refreshWan(); }
     }
     // Roaming and DHCP can change things while the page stays open.
-    Timer { interval: 5000; repeat: true; running: pg.wifiDev !== ""; onTriggered: pg.readWifi() }
+    Timer { interval: 15000; repeat: true; running: pg.wifiDev !== ""; onTriggered: pg.readWifi() }
     Timer { interval: 30000; repeat: true; running: pg.wifiDev !== ""; onTriggered: pg.readWan() }
 
-    Component.onCompleted: if (on) scan()
+    // Not during the slide-in: the scan's model updates would cost it frames.
+    Timer { interval: 350; running: true; onTriggered: if (pg.on) pg.scan() }
     onOnChanged: if (on) scan()
 
     PageHeader {
@@ -128,10 +137,23 @@ ColumnLayout {
             width: scroll.availableWidth
             spacing: 2
 
+            Timer {
+                id: devTimer
+                interval: 0
+                onTriggered: {
+                    let dev = "";
+                    for (let i = 0; i < rows.count && !dev; i++) {
+                        const r = rows.itemAt(i);
+                        if (r) dev = r.device;
+                    }
+                    pg.wifiDev = dev;
+                }
+            }
+
             Repeater {
                 id: rows
                 model: pg.on ? pg.nw.model : null
-                onCountChanged: pg.recount()
+                onCountChanged: { pg.recount(); devTimer.start(); }
 
                 delegate: ListRow {
                     id: row
@@ -163,12 +185,8 @@ ColumnLayout {
                     badgeLevel: netPing.level
 
                     readonly property string device: wanted && active ? model.DeviceName || "" : ""
-                    onDeviceChanged: {
-                        if (device) pg.wifiDev = device;
-                        else if (!active) pg.wifiDev = "";
-                    }
-                    Component.onCompleted: if (device) pg.wifiDev = device
-                    Component.onDestruction: if (device) pg.wifiDev = ""
+                    onDeviceChanged: devTimer.start()
+                    Component.onCompleted: if (device) devTimer.start()
 
                     details: active ? wifiDetails : null
                     Component {
@@ -205,39 +223,65 @@ ColumnLayout {
                             return;
                         }
                         pg.nw.connectTo(net, pw);
+                        pg.pwText = "";
                         pg.askPw = "";
                         pg.selected = "";
                     }
 
                     onClicked: {
                         pg.error = "";
+                        pg.pwText = "";
                         if (open) { pg.selected = ""; return; }
                         pg.selected = uniqueName;
                         pg.askPw = (secure && !known && !active && !pg.nw.isEnterprise(securityType)) ? uniqueName : "";
                     }
 
-                    PC3.TextField {
-                        id: pw
-                        visible: pg.askPw === row.uniqueName
+                    // Only built for the open row; with many networks, building
+                    // these for every row made the page slow to open.
+                    Loader {
                         Layout.fillWidth: true
-                        echoMode: TextInput.Password
-                        placeholderText: i18n("Password")
-                        onVisibleChanged: { text = ""; if (visible) forceActiveFocus(); }
-                        onAccepted: if (text.length > 0) row.connectNow(text)
-                    }
-                    Item { visible: !pw.visible; Layout.fillWidth: true }
-                    PC3.ToolButton {
-                        visible: row.known && !row.active
-                        icon.name: "edit-delete"
-                        PC3.ToolTip.text: i18n("Forget this network")
-                        PC3.ToolTip.visible: hovered
-                        onClicked: { pg.nw.forget(row.net); pg.selected = ""; }
-                    }
-                    PC3.Button {
-                        enabled: !row.busy && (!pw.visible || pw.text.length > 0)
-                        text: row.active ? i18n("Disconnect") : i18n("Connect")
-                        onClicked: row.active ? pg.nw.disconnectFrom(row.net)
-                                              : row.connectNow(pw.visible ? pw.text : "")
+                        active: row.open
+                        visible: active
+                        sourceComponent: RowLayout {
+                            spacing: Kirigami.Units.smallSpacing
+
+                            PC3.TextField {
+                                id: pw
+                                visible: pg.askPw === row.uniqueName
+                                Layout.fillWidth: true
+                                echoMode: TextInput.Password
+                                placeholderText: i18n("Password")
+                                function restore() {
+                                    text = visible ? pg.pwText : "";
+                                    if (visible) forceActiveFocus();
+                                }
+                                onVisibleChanged: restore()
+                                Component.onCompleted: Qt.callLater(restore)
+                                onTextEdited: pg.pwText = text
+                                // Not onAccepted: that lets Return through to the
+                                // row, which would open it again.
+                                function submit(event) {
+                                    event.accepted = true;
+                                    if (text.length > 0) row.connectNow(text);
+                                }
+                                Keys.onReturnPressed: event => submit(event)
+                                Keys.onEnterPressed: event => submit(event)
+                            }
+                            Item { visible: !pw.visible; Layout.fillWidth: true }
+                            PC3.ToolButton {
+                                visible: row.known && !row.active
+                                icon.name: "edit-delete"
+                                PC3.ToolTip.text: i18n("Forget this network")
+                                PC3.ToolTip.visible: hovered
+                                onClicked: { pg.nw.forget(row.net); pg.selected = ""; }
+                            }
+                            PC3.Button {
+                                enabled: !row.busy && (!pw.visible || pw.text.length > 0)
+                                text: row.active ? i18n("Disconnect") : i18n("Connect")
+                                onClicked: row.active ? pg.nw.disconnectFrom(row.net)
+                                                      : row.connectNow(pw.visible ? pw.text : "")
+                            }
+                        }
                     }
                 }
             }
@@ -357,7 +401,7 @@ ColumnLayout {
                     if (!wanted || !active || !uuid || resolving)
                         return;
                     resolving = true;
-                    pg.qs.sh("vpnip " + pg.qs.q(uuid), out => {
+                    vexec.run("sh " + pg.qs.q(pg.qs.scriptPath) + " vpnip " + pg.qs.q(uuid), out => {
                         vrow.resolving = false;
                         if (!vrow.active)
                             return;
@@ -366,13 +410,7 @@ ColumnLayout {
                         vrow.pingNone = !m;
                     });
                 }
-                Timer {
-                    interval: vrow.pingNone ? 10000 : 1000
-                    repeat: true
-                    running: vrow.wanted && vrow.active && vrow.pingIp === ""
-                    onTriggered: vrow.resolvePing()
-                }
-                Pinger { id: vpnPing; visible: false; qs: pg.qs; host: vrow.pingIp; running: vrow.wanted && vrow.active }
+                Exec { id: vexec }
                 function net() {
                     return { itemType: model.ItemType, connectionPath: model.ConnectionPath || "",
                              devicePath: model.DevicePath || "", specificPath: model.SpecificPath || "" };
@@ -400,6 +438,13 @@ ColumnLayout {
                     sourceComponent: ListRow {
                         qs: pg.qs
                         icon: "network-vpn"
+                        Timer {
+                            interval: vrow.pingNone ? 10000 : 1000
+                            repeat: true
+                            running: vrow.active && vrow.pingIp === ""
+                            onTriggered: vrow.resolvePing()
+                        }
+                        Pinger { id: vpnPing; visible: false; qs: pg.qs; host: vrow.pingIp; running: vrow.active }
                         title: vrow.name
                         highlighted: vrow.active
                         // Connection quality, measured by pinging into the tunnel.

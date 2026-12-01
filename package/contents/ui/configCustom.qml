@@ -11,6 +11,7 @@ KCM.SimpleKCM {
     property string cfg_customTiles
     property alias cfg_shortcutColumns: shortcutColumns.value
     property alias cfg_shortcutsOnTop: shortcutsOnTop.checked
+    property alias cfg_closeOnLaunch: closeOnLaunch.checked
 
     ColumnLayout {
         spacing: Kirigami.Units.largeSpacing
@@ -34,6 +35,7 @@ KCM.SimpleKCM {
             fields: [{ key: "command", label: i18n("Command to run") }]
             onEdited: j => page.cfg_shortcuts = j
         }
+        QQC2.CheckBox { id: closeOnLaunch; text: i18n("Close the popup after launching something") }
 
         Kirigami.Separator { Layout.fillWidth: true }
 

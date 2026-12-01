@@ -81,35 +81,40 @@ Rectangle {
                         elide: Text.ElideRight
                     }
                 }
-                Rectangle {
-                    visible: row.badge !== ""
-                    // Width from the widest likely text, so it doesn't wobble; content centred.
-                    implicitWidth: 7 + 5 + badgeMetrics.advanceWidth + 20
-                    implicitHeight: badgeRow.implicitHeight + 6
-                    radius: height / 2
-                    color: Qt.rgba(row.badgeColor.r, row.badgeColor.g, row.badgeColor.b, 0.15)
-                    Behavior on color { ColorAnimation { duration: Kirigami.Units.longDuration } }
-                    RowLayout {
-                        id: badgeRow
-                        anchors.centerIn: parent
-                        spacing: 5
-                        Rectangle {
-                            implicitWidth: 7; implicitHeight: 7; radius: 3.5
-                            color: row.badgeColor
-                            Behavior on color { ColorAnimation { duration: Kirigami.Units.longDuration } }
-                        }
-                        PC3.Label {
-                            text: row.badge
-                            font: Kirigami.Theme.smallFont
-                            TextMetrics { id: badgeMetrics; font: Kirigami.Theme.smallFont; text: "888 ms" }
+                // Badge and spinner are only built when a row needs them.
+                Loader {
+                    active: row.badge !== ""
+                    visible: active
+                    sourceComponent: Rectangle {
+                        // Width from the widest likely text, so it doesn't wobble; content centred.
+                        implicitWidth: 7 + 5 + badgeMetrics.advanceWidth + 20
+                        implicitHeight: badgeRow.implicitHeight + 6
+                        radius: height / 2
+                        color: Qt.rgba(row.badgeColor.r, row.badgeColor.g, row.badgeColor.b, 0.15)
+                        Behavior on color { ColorAnimation { duration: Kirigami.Units.longDuration } }
+                        RowLayout {
+                            id: badgeRow
+                            anchors.centerIn: parent
+                            spacing: 5
+                            Rectangle {
+                                implicitWidth: 7; implicitHeight: 7; radius: 3.5
+                                color: row.badgeColor
+                                Behavior on color { ColorAnimation { duration: Kirigami.Units.longDuration } }
+                            }
+                            PC3.Label {
+                                text: row.badge
+                                font: Kirigami.Theme.smallFont
+                                TextMetrics { id: badgeMetrics; font: Kirigami.Theme.smallFont; text: "888 ms" }
+                            }
                         }
                     }
                 }
-                PC3.BusyIndicator {
-                    visible: row.busy
-                    running: visible
+                Loader {
+                    active: row.busy
+                    visible: active
                     Layout.preferredWidth: Kirigami.Units.iconSizes.small
                     Layout.preferredHeight: Kirigami.Units.iconSizes.small
+                    sourceComponent: PC3.BusyIndicator { running: visible }
                 }
             }
             MouseArea {

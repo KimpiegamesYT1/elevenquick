@@ -53,7 +53,9 @@ Item {
 
         SequentialAnimation on opacity {
             running: ti.attention
-            loops: Animation.Infinite
+            // A few pulses: pulsing for as long as the state lasts keeps the
+            // whole panel repainting.
+            loops: 6
             onRunningChanged: if (!running) icon.opacity = 1
             NumberAnimation { to: 0.45; duration: 700; easing.type: Easing.InOutSine }
             NumberAnimation { to: 1; duration: 700; easing.type: Easing.InOutSine }

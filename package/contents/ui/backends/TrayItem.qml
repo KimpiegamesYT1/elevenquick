@@ -151,10 +151,10 @@ Item {
                     host.markGood(iconName);
             }
             usedHelper = true;
-            if (iconAgain) { iconAgain = false; throttle.restart(); }
+            // A change that arrived meanwhile: fetch again, with the same backoff.
+            if (iconAgain) { iconAgain = false; iconSoon(); }
         });
     }
-    Timer { id: throttle; interval: 800; onTriggered: it.runHelper() }
     property bool usedHelper: false      // icon comes from a pixmap/theme path, not a plain name
 
     function resolveAttention() {

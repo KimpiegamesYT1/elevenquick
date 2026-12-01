@@ -3,14 +3,23 @@ import QtQuick.Layouts
 import QtQuick.Controls as QQC2
 import org.kde.kirigami as Kirigami
 import org.kde.kcmutils as KCM
+import "backends"
 
 KCM.SimpleKCM {
     id: page
 
     property string cfg_tileOrder
     property alias cfg_hideUnavailable: hideUnavailable.checked
-    property alias cfg_darkScheme: darkScheme.text
-    property alias cfg_lightScheme: lightScheme.text
+    property string cfg_darkScheme
+    property string cfg_lightScheme
+
+    property var schemes: []
+    readonly property bool darkTileOn: String(cfg_tileOrder).split(",").indexOf("darkmode") >= 0
+    // The saved name stays listed even if that scheme isn't (or isn't yet) found.
+    function schemeModel(current) {
+        return schemes.indexOf(current) < 0 ? [current].concat(schemes) : schemes;
+    }
+    Exec { id: exec }
 
     property bool dirty: false
 
@@ -44,7 +53,11 @@ KCM.SimpleKCM {
         for (let i = 0; i < tiles.count; i++) if (tiles.get(i).shown) a.push(tiles.get(i).key);
         cfg_tileOrder = a.join(",");
     }
-    Component.onCompleted: load()
+    Component.onCompleted: {
+        load();
+        exec.run("plasma-apply-colorscheme --list-schemes",
+                 out => schemes = (out.match(/^\s*\*\s+\S+/gm) || []).map(l => l.replace(/^\s*\*\s+/, "")));
+    }
     onCfg_tileOrderChanged: if (!dirty) load()
 
     ColumnLayout {
@@ -99,22 +112,19 @@ KCM.SimpleKCM {
                 Kirigami.FormData.label: i18n("Unavailable tiles:")
                 text: i18n("Hide (e.g. Wi-Fi on a desktop with no wireless card)")
             }
-            QQC2.TextField {
-                id: darkScheme
+            QQC2.ComboBox {
+                visible: page.darkTileOn
                 Kirigami.FormData.label: i18n("Dark colour scheme:")
-                placeholderText: "BreezeDark"
+                model: page.schemeModel(page.cfg_darkScheme)
+                currentIndex: model.indexOf(page.cfg_darkScheme)
+                onActivated: page.cfg_darkScheme = currentText
             }
-            QQC2.TextField {
-                id: lightScheme
+            QQC2.ComboBox {
+                visible: page.darkTileOn
                 Kirigami.FormData.label: i18n("Light colour scheme:")
-                placeholderText: "BreezeLight"
-            }
-            QQC2.Label {
-                Layout.maximumWidth: Kirigami.Units.gridUnit * 22
-                wrapMode: Text.WordWrap
-                opacity: 0.7
-                font: Kirigami.Theme.smallFont
-                text: i18n("Run 'plasma-apply-colorscheme --list-schemes' in a terminal to see the names you can use.")
+                model: page.schemeModel(page.cfg_lightScheme)
+                currentIndex: model.indexOf(page.cfg_lightScheme)
+                onActivated: page.cfg_lightScheme = currentText
             }
         }
     }

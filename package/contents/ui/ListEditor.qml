@@ -138,7 +138,8 @@ ColumnLayout {
                         required property var modelData
                         Layout.fillWidth: true
                         placeholderText: modelData.label
-                        text: card.modelData[modelData.key] || ""
+                        // Not card.modelData: that is a copy from before any typing.
+                        text: (ed.items[card.index] || {})[modelData.key] || ""
                         font.family: "monospace"
                         onTextEdited: ed.setField(card.index, modelData.key, text)
                     }

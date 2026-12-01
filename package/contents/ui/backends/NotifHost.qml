@@ -174,7 +174,7 @@ Item {
             nh.positionPopups();
             // Shown by positionPopups() once it has its real size: on Wayland a
             // window that is mapped too early can stay where it first appeared.
-            nh.positionSoon();
+            nh.positionLater();
             popupModel.playSoundHint(popupModel.index(index, 0));
         }
         onObjectRemoved: (index, object) => {
@@ -224,7 +224,10 @@ Item {
     }
     onScreenRectChanged: positionSoon()
 
-    function positionSoon() { repositionTimer.start(); }
+    // Right after the current changes, so a popup that grows or closes doesn't
+    // sit in the wrong place first; positionLater() is for ones not ready yet.
+    function positionSoon() { Qt.callLater(nh.positionPopups); }
+    function positionLater() { repositionTimer.start(); }
     Timer { id: repositionTimer; interval: 100; onTriggered: nh.positionPopups() }
     Connections {
         target: nh.visualParent ? nh.visualParent.Window.window : null
@@ -270,7 +273,7 @@ Item {
             const pw = p.mainItem.width - p.padLeft - p.padRight;
             const ph = p.mainItem.height - p.padTop - p.padBottom;
             if (pw <= 0 || ph <= 0) {   // not laid out yet: try again shortly
-                positionSoon();
+                positionLater();
                 continue;
             }
             let vx;

@@ -87,12 +87,23 @@ PlasmoidItem {
     Timer { interval: 2000; running: true; onTriggered: root.audioSettled = true }
     property var st: ({})
     property bool stBusy: false
+    property bool stAgain: false     // asked again while one was running
     function refreshFallback() {
-        if (stBusy || fallbackSections === "")
+        if (fallbackSections === "")
             return;
+        if (stBusy) {
+            stAgain = true;
+            return;
+        }
         stBusy = true;
         sh("state " + U.q(fallbackSections) + " " + U.q(cfg.darkScheme), out => {
             stBusy = false;
+            // That answer may predate a change made meanwhile: read once more.
+            if (stAgain) {
+                stAgain = false;
+                refreshFallback();
+                return;
+            }
             const n = U.parseKv(out);
             if (JSON.stringify(n) !== JSON.stringify(st))
                 st = n;
@@ -561,6 +572,7 @@ PlasmoidItem {
     fullRepresentation: FullRep { qs: root }
 
     toolTipMainText: i18n("Quick Settings")
+    toolTipTextFormat: Text.PlainText     // it can hold a network name
     toolTipSubText: {
         const parts = [];
         if (netName) parts.push(netName);

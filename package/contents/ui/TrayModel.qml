@@ -148,6 +148,10 @@ Item {
     function modeOf(id) { return modes[id] || ["auto", "shown", "hidden"][defMode] || "auto"; }
 
     function recalc() {
+        // Rebuilding mid-drag would destroy the dragged icon, and its "drag
+        // finished" would never arrive.
+        if (dragging !== "")
+            return;
         const sh = [], hi = [];
         const known = U.parseMap(cfg.trayKnown);
         let knownChanged = false;
@@ -182,6 +186,7 @@ Item {
     // Drag and drop between the panel and the arrow box.
     readonly property string dragMime: "application/x-elevenquick-tray"
     property string dragging: ""      // key of the icon being dragged, or ""
+    onDraggingChanged: if (dragging === "") recalcLater()
     function pin(k) {
         if (!k)
             return;

@@ -14,26 +14,57 @@ ColumnLayout {
     readonly property bool on: qs.btOn && bt.on
 
     property string selected: ""
-    property var busy: ({})      // address -> true while connecting / disconnecting
+    property var busy: ({})      // address -> "connect" or "disconnect" while under way
     property string error: ""
 
     spacing: Kirigami.Units.smallSpacing
 
-    function setBusy(addr, b) {
+    // The backend hands over a new array on every change; as a model that would
+    // rebuild every row (losing hover and focus), so only the changes go in here.
+    ListModel { id: rowModel }
+    function syncRows() {
+        const list = on ? bt.devices : [];
+        for (let i = rowModel.count - 1; i >= 0; i--) {
+            const a = rowModel.get(i).address;
+            if (!list.some(d => d.address === a))
+                rowModel.remove(i);
+        }
+        list.forEach((d, i) => {
+            let at = i;
+            while (at < rowModel.count && rowModel.get(at).address !== d.address)
+                at++;
+            if (at >= rowModel.count) {
+                rowModel.insert(i, d);
+                return;
+            }
+            if (at !== i)
+                rowModel.move(at, i, 1);
+            rowModel.set(i, d);
+        });
+    }
+    onOnChanged: syncRows()
+    Component.onCompleted: syncRows()
+    Connections {
+        target: pg.bt
+        function onDevicesChanged() { pg.syncRows(); }
+    }
+
+    function setBusy(addr, action) {
         const o = Object.assign({}, busy);
-        if (b) o[addr] = true; else delete o[addr];
+        if (action) o[addr] = action; else delete o[addr];
         busy = o;
     }
 
     function toggleConn(d) {
         error = "";
-        setBusy(d.address, true);
-        const wasConnected = d.connected;
-        bt.toggleConnection(d.address, err => {
-            setBusy(d.address, false);
+        // Copied now: the row may show something else by the time it answers.
+        const address = d.address, name = d.name, wasConnected = d.connected;
+        setBusy(address, wasConnected ? "disconnect" : "connect");
+        bt.toggleConnection(address, err => {
+            setBusy(address, "");
             if (err)
-                error = wasConnected ? i18n("Could not disconnect %1", d.name)
-                                     : i18n("Could not connect to %1. Is it switched on and nearby?", d.name);
+                error = wasConnected ? i18n("Could not disconnect %1", name)
+                                     : i18n("Could not connect to %1. Is it switched on and nearby?", name);
         });
     }
 
@@ -58,12 +89,13 @@ ColumnLayout {
             spacing: 2
 
             Repeater {
-                model: pg.on ? pg.bt.devices : []
+                model: rowModel
                 delegate: ListRow {
                     id: row
-                    required property var modelData
-                    readonly property var d: modelData
-                    readonly property bool working: !!pg.busy[d.address]
+                    required property var model
+                    readonly property var d: model
+                    readonly property string action: pg.busy[d.address] || ""
+                    readonly property bool working: action !== ""
 
                     qs: pg.qs
                     icon: d.icon
@@ -71,7 +103,7 @@ ColumnLayout {
                     highlighted: d.connected
                     open: pg.selected === d.address
                     busy: working
-                    subtitle: working ? (d.connected ? i18n("Disconnecting…") : i18n("Connecting…"))
+                    subtitle: working ? (action === "disconnect" ? i18n("Disconnecting…") : i18n("Connecting…"))
                             : d.connected ? (d.battery >= 0 ? i18n("Connected · %1% battery", d.battery) : i18n("Connected"))
                             : i18n("Paired")
                     onClicked: { pg.error = ""; pg.selected = open ? "" : d.address; }

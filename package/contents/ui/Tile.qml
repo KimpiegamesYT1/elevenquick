@@ -23,7 +23,9 @@ Item {
     Layout.fillWidth: true
     Layout.columnSpan: span
     Layout.preferredWidth: 10 * span
-    implicitHeight: face.height + (label.visible ? label.implicitHeight + Kirigami.Units.smallSpacing : 0)
+    // Not label.visible: that also turns false while the main page is hidden,
+    // which shrank the popup whenever a sub-page opened.
+    implicitHeight: face.height + (!pill && cfg.showLabels ? label.implicitHeight + Kirigami.Units.smallSpacing : 0)
 
     Rectangle {
         id: face
@@ -116,6 +118,7 @@ Item {
                     PC3.Label {
                         Layout.fillWidth: true
                         text: tile.info.label
+                        textFormat: Text.PlainText
                         color: tile.fg
                         font.weight: Font.DemiBold
                         elide: Text.ElideRight
@@ -124,6 +127,7 @@ Item {
                         Layout.fillWidth: true
                         visible: tile.cfg.showSubtitles && text.length > 0
                         text: tile.info.sub || ""
+                        textFormat: Text.PlainText
                         color: tile.fg
                         opacity: 0.75
                         font.pointSize: Kirigami.Theme.smallFont.pointSize
@@ -172,6 +176,7 @@ Item {
         width: face.width
         horizontalAlignment: Text.AlignHCenter
         text: tile.info.label
+        textFormat: Text.PlainText
         elide: Text.ElideRight
         font.pointSize: Kirigami.Theme.smallFont.pointSize
     }

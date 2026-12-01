@@ -18,6 +18,11 @@ ConfigModel {
         source: "configTray.qml"
     }
     ConfigCategory {
+        name: i18n("Notifications")
+        icon: "notifications"
+        source: "configNotifications.qml"
+    }
+    ConfigCategory {
         name: i18n("Shortcuts & Custom")
         icon: "bookmarks"
         source: "configCustom.qml"

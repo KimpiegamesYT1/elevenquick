@@ -161,9 +161,12 @@ Item {
                 rowSpacing: Kirigami.Units.smallSpacing
                 columnSpacing: Kirigami.Units.smallSpacing * 1.5
                 Repeater {
-                    model: compact.qsIcons
+                    // By count: an array model would rebuild every icon each
+                    // time one changes, such as while scrolling the volume.
+                    model: compact.qsIcons.length
                     delegate: Kirigami.Icon {
-                        source: modelData
+                        required property int index
+                        source: compact.qsIcons[index] || ""
                         Layout.preferredWidth: compact.iconSize
                         Layout.preferredHeight: compact.iconSize
 

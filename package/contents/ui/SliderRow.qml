@@ -45,15 +45,10 @@ RowLayout {
         Behavior on value { enabled: !sl.pressed; NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
         onMoved: row.userMoved(Math.max(row.minimum, sl.value))
 
-        readonly property bool breezeKnob: row.cfg.sliderStyle === 1
+        readonly property bool breezeKnob: row.qs.breeze
         readonly property bool active: sl.hovered || sl.pressed
         // Modern: the track gets a little thicker under the mouse.
         readonly property real track: row.cfg.sliderThickness + (!breezeKnob && active ? 2 : 0)
-        // Proportional to the whole track, so 100% fills it to the very end.
-        // The fill's edge is never more than half a knob from the knob's
-        // centre, so the knob always covers it.
-        readonly property real fillW: sl.visualPosition * sl.availableWidth
-
         background: Item {
             x: sl.leftPadding
             y: sl.topPadding
@@ -61,8 +56,10 @@ RowLayout {
             height: sl.availableHeight
             Rectangle {
                 id: groove
-                anchors.verticalCenter: parent.verticalCenter
-                width: parent.width
+                anchors.centerIn: parent
+                // The track runs from the knob's centre at 0% to its centre at
+                // 100% (plus the round caps), so no end ever sticks out past it.
+                width: parent.width - sl.handle.width + height
                 height: sl.track
                 radius: height / 2
                 color: row.qs.tileBgStrong
@@ -70,7 +67,7 @@ RowLayout {
 
                 // Filled part: a soft accent gradient, brighter towards the knob.
                 Rectangle {
-                    width: Math.max(groove.height, sl.fillW)
+                    width: groove.height + sl.visualPosition * (groove.width - groove.height)
                     height: parent.height
                     radius: parent.radius
                     visible: sl.visualPosition > 0.001

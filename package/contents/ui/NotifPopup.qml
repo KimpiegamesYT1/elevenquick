@@ -33,7 +33,8 @@ PlasmaCore.Dialog {
     readonly property int defaultTimeout: (ownTimeout > 0 ? ownTimeout : host.settings.popupTimeout) + fileBonus
     readonly property int dismissTimeout: !host.settings.permanentJobPopups && isJob
                                           && model.jobState !== NotificationManager.Notifications.JobStateStopped ? defaultTimeout : 0
-    readonly property int effectiveTimeout: model.timeout === -1 ? defaultTimeout
+    readonly property int effectiveTimeout: isCritical && model.timeout === -1 ? 0
+                                          : model.timeout === -1 ? defaultTimeout
                                           : dismissTimeout ? dismissTimeout
                                           : (model.timeout > 0 && ownTimeout > 0) ? defaultTimeout
                                           : model.timeout
@@ -48,6 +49,25 @@ PlasmaCore.Dialog {
     location: PlasmaCore.Types.Floating
     hideOnWindowDeactivate: false
     visible: false
+
+    // Changes when the app sends an update (jobs update constantly, so not those).
+    readonly property string stamp: isJob ? "" : String(model.updated || "")
+    onStampChanged: refresh()
+    // An app replacing its notification starts the countdown over, and brings
+    // back a popup that was already fading out.
+    function refresh() {
+        if (leaving) {
+            outAnim.stop();
+            afterLeave = null;
+            fader.opacity = 1;
+            fader.scale = 1;
+            leaving = false;    // the timer starts again by itself
+        } else if (timer.running) {
+            timer.restart();
+            if (drain.running)
+                drain.restart();
+        }
+    }
 
     function idx() { return host.popupModel.index(index, 0); }
 

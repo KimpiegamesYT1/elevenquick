@@ -102,6 +102,10 @@ ColumnLayout {
 
             // Level bar
             Rectangle {
+                id: levelBar
+                // No animation for the first sizing, or the bar grows from zero on every open.
+                property bool settled: false
+                onWidthChanged: if (width > 0 && !settled) Qt.callLater(() => levelBar.settled = true)
                 Layout.fillWidth: true
                 Layout.topMargin: Kirigami.Units.smallSpacing
                 implicitHeight: 6
@@ -113,7 +117,7 @@ ColumnLayout {
                     radius: 3
                     color: pg.qs.batteryPercent <= 15 && !pg.qs.charging ? Kirigami.Theme.negativeTextColor
                          : pg.qs.charging ? Kirigami.Theme.positiveTextColor : pg.qs.accent
-                    Behavior on width { NumberAnimation { duration: Kirigami.Units.longDuration } }
+                    Behavior on width { enabled: levelBar.settled; NumberAnimation { duration: Kirigami.Units.longDuration } }
                 }
             }
         }
@@ -155,6 +159,9 @@ ColumnLayout {
         readonly property real r: Math.min(Plasmoid.configuration.cornerRadius, 12)
         readonly property color hiColor: pg.profileColor(pg.qs.profile)
         implicitHeight: Kirigami.Units.gridUnit * 3.6
+        // Set after the first layout, so the highlight doesn't sweep in on open.
+        property bool settled: false
+        onWidthChanged: if (width > 0 && !settled) Qt.callLater(() => seg.settled = true)
 
         // Layer 1: the resting tiles
         Repeater {
@@ -180,7 +187,7 @@ ColumnLayout {
             height: seg.height
             // Animators run on the render thread, in step with the display's
             // refresh rate, and keep going even while the widget is busy.
-            Behavior on x { XAnimator { duration: 380; easing.type: Easing.OutQuint } }
+            Behavior on x { enabled: seg.settled; XAnimator { duration: 380; easing.type: Easing.OutQuint } }
 
             // One layer per mode colour; cross-fading opacity (also on the
             // render thread) instead of animating the colour itself.

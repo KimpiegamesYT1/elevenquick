@@ -1,6 +1,7 @@
-// Pings one address once a second while running, and turns the answer into
+// Pings one address while running (every second at first, then every three), and turns the answer into
 // the text and level of a latency pill.
 import QtQuick
+import "backends"
 
 Item {
     id: p
@@ -40,8 +41,11 @@ Item {
     onHostChanged: reset()
     onRunningChanged: reset()
 
+    // Its own runner: an answer still under way when this goes away is dropped.
+    Exec { id: exec }
+
     Timer {
-        interval: 1000
+        interval: p.recent.length < 5 ? 1000 : 3000
         repeat: true
         triggeredOnStart: true
         running: p.live
@@ -50,7 +54,7 @@ Item {
                 return;
             p.busy = true;
             const host = p.host;
-            p.qs.run("ping -c1 -W1 -n " + p.qs.q(host) + " 2>/dev/null", out => {
+            exec.run("ping -c1 -W1 -n " + p.qs.q(host) + " 2>/dev/null", out => {
                 p.busy = false;
                 if (!p.live || host !== p.host)
                     return;     // stopped or retargeted while it ran

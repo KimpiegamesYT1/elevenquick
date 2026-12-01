@@ -11,7 +11,9 @@ Item {
     readonly property var cfg: Plasmoid.configuration
     readonly property var upd: qs.updater
     readonly property int pad: Kirigami.Units.smallSpacing * 2
-    readonly property int h: (qs.page !== "" ? Math.max(content.implicitHeight, Kirigami.Units.gridUnit * 18)
+    // The power page doesn't scroll, so the popup grows to fit it.
+    readonly property int h: (qs.page !== "" ? Math.max(content.implicitHeight, Kirigami.Units.gridUnit * 18,
+                                   qs.page === "power" && pageLoader.item ? pageLoader.item.implicitHeight : 0)
                                              : content.implicitHeight) + pad * 2
 
     Layout.minimumWidth: cfg.popupWidth
@@ -55,10 +57,13 @@ Item {
                        : full.qs.page === "notifications" ? notifPage : null
         opacity: 0
         onLoaded: { opacity = 0; slideIn.restart(); }
+        // Slid with a transform: animating the margins would lay the whole
+        // page out again on every frame.
+        transform: Translate { id: slideShift }
         ParallelAnimation {
             id: slideIn
             NumberAnimation { target: pageLoader; property: "opacity"; to: 1; duration: Kirigami.Units.longDuration; easing.type: Easing.OutCubic }
-            NumberAnimation { target: pageLoader; property: "anchors.leftMargin"; from: full.pad + 30; to: full.pad; duration: Kirigami.Units.longDuration; easing.type: Easing.OutCubic }
+            NumberAnimation { target: slideShift; property: "x"; from: 30; to: 0; duration: Kirigami.Units.longDuration; easing.type: Easing.OutCubic }
         }
     }
     Component { id: wifiPage; WifiPage { qs: full.qs } }
@@ -215,6 +220,7 @@ Item {
                 Layout.fillWidth: true
                 elide: Text.ElideRight
                 opacity: 0.8
+                textFormat: Text.PlainText
                 text: parent.showBat
                       ? full.qs.batteryPercent + "%" + (full.qs.charging ? "  ·  " + i18n("Charging") : "")
                         + (full.qs.wattsText ? "  ·  " + full.qs.wattsText : "")

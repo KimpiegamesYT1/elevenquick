@@ -11,9 +11,6 @@ KCM.SimpleKCM {
     property alias cfg_trayDefault: trayDefault.currentIndex
     property alias cfg_trayShowPassive: trayShowPassive.checked
     property alias cfg_trayPopupColumns: trayPopupColumns.value
-    property alias cfg_notifPopups: notifPopups.currentIndex
-    property alias cfg_notifTimeoutMode: notifTimeoutMode.currentIndex
-    property alias cfg_notifTimeoutSecs: notifTimeoutSecs.value
     property string cfg_trayModes
     property string cfg_trayKnown
 
@@ -61,41 +58,6 @@ KCM.SimpleKCM {
                 enabled: trayEnabled.checked
                 Kirigami.FormData.label: i18n("Arrow box columns:")
                 from: 1; to: 10
-            }
-            QQC2.ComboBox {
-                id: notifPopups
-                Kirigami.FormData.label: i18n("Notification popups:")
-                model: [i18n("Automatic"), i18n("Always show them from ElevenQuick"), i18n("Leave them to Plasma")]
-            }
-            QQC2.Label {
-                Layout.maximumWidth: Kirigami.Units.gridUnit * 22
-                wrapMode: Text.WordWrap
-                font: Kirigami.Theme.smallFont
-                opacity: 0.7
-                text: i18n("Automatic: ElevenQuick shows notifications unless Plasma's own Notifications widget (or the standard System Tray) is in a panel, so you never get them twice. Position and Do not disturb follow System Settings › Notifications.")
-            }
-            QQC2.ComboBox {
-                id: notifTimeoutMode
-                enabled: notifPopups.currentIndex !== 2
-                Kirigami.FormData.label: i18n("Close popups:")
-                model: [i18n("As set in System Settings"), i18n("After a fixed time"), i18n("Dynamic (by amount of text)")]
-            }
-            QQC2.SpinBox {
-                id: notifTimeoutSecs
-                visible: notifTimeoutMode.currentIndex === 1
-                enabled: notifTimeoutMode.enabled
-                Kirigami.FormData.label: i18n("Close after:")
-                from: 1; to: 120
-                textFromValue: (v, locale) => i18np("%1 second", "%1 seconds", v)
-                valueFromText: (t, locale) => parseInt(t) || 5
-            }
-            QQC2.Label {
-                visible: notifTimeoutMode.currentIndex === 2
-                Layout.maximumWidth: Kirigami.Units.gridUnit * 22
-                wrapMode: Text.WordWrap
-                font: Kirigami.Theme.smallFont
-                opacity: 0.7
-                text: i18n("Short messages go after about 3 seconds, longer ones stay up as long as it takes to read them. Popups stay while the mouse is over them; critical ones stay until closed.")
             }
         }
 
