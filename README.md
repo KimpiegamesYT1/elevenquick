@@ -147,29 +147,21 @@ This sets the version in `package/metadata.json`, builds `releases/elevenquick.p
 
 **What users see:** within about 6 hours (or right away via *Configure → Updates → Check now*), a banner appears at the bottom of the popup: **Update**, then **Restart**. Running the one-line installer again also fetches the newest release.
 
-## 🏎️ Performance: original vs this fork
+## 🏎️ Performance
 
-Measured on 2026-12-01 on the same machine (AMD Ryzen 7 7435HS, 16 threads, Fedora 45, Plasma 6.8.3, kernel 7.3.6, Python 3.15), with the same tray apps running.
+| Popup closed | Original v1.5.0 | Fork v2.0.0 |
+|---|:---:|:---:|
+| Background CPU | ~33% of a core | **~0.4%** |
+| Helper processes / min | 33 | **5** |
+| Change shows up | after up to 20 s | **instantly** |
 
-| | Original **v1.5.0** ([flesheatingbug](https://github.com/flesheatingbug/elevenquick/tree/2215215)) | This fork **v2.0.0** |
-|---|---|---|
-| How state is read | Polls helper scripts on a timer | Plasma modules and D-Bus signals, in-process |
-| Helper processes started per minute, popup closed | **33** (3× `eqs.sh state`, 30× `tray.py list`) | **5** (only when a tray app changes its icon) |
-| CPU time per helper run | `eqs.sh state`: 135 ms<br>`tray.py list`: 657 ms | `tray.py icon`: 47 ms |
-| Background CPU per minute, popup closed | **≈ 20.1 s** (≈ 33% of one core) | **≈ 0.24 s** (≈ 0.4% of one core) |
-| Background CPU per minute, popup open | ≈ 23.0 s (`eqs.sh state` every 2.5 s) | No extra helpers (only custom tiles with a state check run one) |
-| Time until a change shows up | Up to 20 s (closed) / 2.5 s (open): the poll interval | Immediate: the system announces the change |
-
-That's about **85× less background CPU** with the popup closed.
+<sub>Ryzen 7 7435HS · Plasma 6.8.3 · 2026-12-01.</sub>
 
 <details>
-<summary>How this was measured</summary>
+<summary>How it was measured</summary>
 
-- **Original:** its two periodic helpers, taken from commit `2215215` (v1.5.0), each run 15 times on this machine. The table shows the median CPU time, multiplied by how often v1.5.0's code starts them: `eqs.sh state` every 20 s closed / 2.5 s open, `tray.py list` every 2 s.
-- **Fork:** every process `plasmashell` started was traced for 60 s with `strace -f -e trace=execve` while v2.0.0 was running with the popup closed. The widget started 5 `tray.py icon` runs (one app animating its tray icon), and nothing else. One such run costs 47 ms of CPU (median of 15).
-- The fork's count depends on your tray apps: apps that never change their icon cause no runs at all.
-- The "popup open" numbers come from the poll intervals in each version's code, not from a live trace.
-- The original was not traced live inside Plasma (that would have meant swapping versions and restarting Plasma twice). Its numbers are worked out from real runs of its own helpers at the intervals its code uses. The fork's numbers are a live measurement.
+- **v1.5.0:** its helper scripts timed on this machine, times how often its code runs them. Not traced live in Plasma.
+- **v2.0.0:** every process Plasma started, traced live for 60 s.
 
 </details>
 
