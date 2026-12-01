@@ -14,7 +14,7 @@
         "Id": "com.github.flesheatingbug.elevenquick",
         "License": "GPL-2.0-or-later",
         "Name": "Eleven Quick Settings",
-        "Version": "2.1.0",
+        "Version": "2.2.0",
         "Website": "https://github.com/KimpiegamesYT1/elevenquick"
     },
     "KPackageStructure": "Plasma/Applet",
