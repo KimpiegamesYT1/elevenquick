@@ -10,6 +10,7 @@ KCM.SimpleKCM {
     property alias cfg_notifPopups: notifPopups.currentIndex
     property alias cfg_notifTimeoutMode: notifTimeoutMode.currentIndex
     property alias cfg_notifTimeoutSecs: notifTimeoutSecs.value
+    property alias cfg_notifPreviews: notifPreviews.checked
 
     Kirigami.FormLayout {
         QQC2.ComboBox {
@@ -23,6 +24,19 @@ KCM.SimpleKCM {
             font: Kirigami.Theme.smallFont
             opacity: 0.7
             text: i18n("Automatic: ElevenQuick shows notifications unless Plasma's own Notifications widget (or the standard System Tray) is in a panel, so you never get them twice. Position and Do not disturb follow System Settings › Notifications.")
+        }
+        QQC2.CheckBox {
+            id: notifPreviews
+            enabled: notifPopups.currentIndex !== 2
+            Kirigami.FormData.label: i18n("Links:")
+            text: i18n("Show GIFs and pictures from links")
+        }
+        QQC2.Label {
+            Layout.maximumWidth: Kirigami.Units.gridUnit * 22
+            wrapMode: Text.WordWrap
+            font: Kirigami.Theme.smallFont
+            opacity: 0.7
+            text: i18n("Works for links to Discord, Tenor, Giphy, Imgur and direct Klipy files. Loading a preview contacts that site.")
         }
         QQC2.ComboBox {
             id: notifTimeoutMode

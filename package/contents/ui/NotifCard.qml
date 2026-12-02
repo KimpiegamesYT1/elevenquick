@@ -6,6 +6,7 @@ import org.kde.kirigami as Kirigami
 import org.kde.plasma.components as PC3
 import org.kde.kquickcontrolsaddons as KQuickAddons
 import org.kde.notificationmanager as NotificationManager
+import "lib/util.js" as U
 
 ColumnLayout {
     id: card
@@ -18,6 +19,11 @@ ColumnLayout {
 
     signal closeClicked()
     signal actionClicked(string name)
+    signal previewLoaded()
+
+    readonly property var media: host && host.previews ? U.mediaLink(m.body) : null
+    // Nothing but the link: the picture says it all.
+    readonly property bool onlyLink: !!media && String(m.body || "").replace(/<[^>]*>/g, "").replace(/&amp;/g, "&").trim() === media.link
 
     spacing: Kirigami.Units.smallSpacing * 1.5
 
@@ -104,7 +110,7 @@ ColumnLayout {
             }
             PC3.Label {
                 Layout.fillWidth: true
-                visible: text !== ""
+                visible: text !== "" && !(card.onlyLink && preview.ready)
                 text: card.m.body || ""
                 // The server already reduces the body to a small, safe HTML subset.
                 textFormat: Text.StyledText
@@ -114,6 +120,16 @@ ColumnLayout {
                 opacity: 0.8
                 lineHeight: 1.1
                 onLinkActivated: link => Qt.openUrlExternally(link)
+            }
+            LinkPreview {
+                id: preview
+                Layout.fillWidth: true
+                Layout.preferredHeight: implicitHeight
+                visible: !!card.media
+                media: card.media
+                maxHeight: Kirigami.Units.gridUnit * (card.inPopup ? 11 : 8)
+                onReadyChanged: if (ready) card.previewLoaded()
+                onClicked: Qt.openUrlExternally(card.media.link)
             }
         }
     }

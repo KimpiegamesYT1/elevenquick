@@ -66,3 +66,47 @@ function str(x) {
     const v = unwrap(x);
     return v === undefined || v === null ? "" : String(v);
 }
+
+// Hosts a notification may load pictures from without a click. Anyone who can
+// message you could otherwise make the widget contact a server of their choice.
+const MEDIA_HOSTS = /^(cdn\.discordapp\.com|media\.discordapp\.net|images-ext-\d+\.discordapp\.net|media\d*\.tenor\.com|c\.tenor\.com|media\d*\.giphy\.com|i\.giphy\.com|static\.klipy\.com|i\.imgur\.com)$/;
+
+function urlHost(url) {
+    const m = /^https:\/\/([^\/?#:@]+)(?=[\/?#]|$)/i.exec(url);
+    return m ? m[1].toLowerCase() : "";
+}
+
+// First previewable picture link in a notification body, or null.
+// {link: as written, src: picture address, page: true when src still has to be
+// looked up on the page, animated}
+function mediaLink(body) {
+    const text = String(body || "").replace(/<a\s[^>]*href="([^"]*)"[^>]*>.*?<\/a>/gi, " $1 ")
+                                   .replace(/<[^>]*>/g, " ").replace(/&amp;/g, "&");
+    const links = text.match(/https:\/\/[^\s<>"']+/gi) || [];
+    for (let i = 0; i < links.length; i++) {
+        const link = links[i].replace(/[.,;:!?)\]|]+$/, "");
+        const host = urlHost(link);
+        const path = link.slice(8 + host.length).split(/[?#]/)[0];
+        let src = "", page = false, m;
+        if (MEDIA_HOSTS.test(host) && /\.(gif|gifv|png|jpe?g|webp)$/i.test(path))
+            src = link.replace(/\.gifv(?=$|\?)/i, ".gif");
+        else if (/^(www\.)?giphy\.com$/.test(host) && (m = /^\/gifs\/(?:[^\/]*-)?([A-Za-z0-9]+)\/?$/.exec(path)))
+            src = "https://i.giphy.com/" + m[1] + ".gif";
+        else if (/^(www\.)?tenor\.com$/.test(host) && /^\/([a-z-]+\/)?view\/|\.gif$/i.test(path)) {
+            src = link;
+            page = true;
+        }
+        if (src)
+            return { link: link, src: src, page: page,
+                     animated: page || /\.(gif|webp)($|[?#])/i.test(src) };
+    }
+    return null;
+}
+
+// The picture a GIF page announces for link previews ("" if none we trust).
+function pageImage(html) {
+    const tag = /<meta[^>]+property="og:image"[^>]*>/i.exec(String(html || ""));
+    const m = tag && /content="([^"]+)"/i.exec(tag[0]);
+    const url = m ? m[1].replace(/&amp;/g, "&") : "";
+    return MEDIA_HOSTS.test(urlHost(url)) ? url : "";
+}

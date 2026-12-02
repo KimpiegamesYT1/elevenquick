@@ -55,6 +55,8 @@ PlasmaCore.Dialog {
     onStampChanged: refresh()
     // An app replacing its notification starts the countdown over, and brings
     // back a popup that was already fading out.
+    // A running Timer restarts by itself on a new interval, the time bar doesn't.
+    onEffectiveTimeoutChanged: Qt.callLater(refresh)
     function refresh() {
         if (leaving) {
             outAnim.stop();
@@ -152,6 +154,8 @@ PlasmaCore.Dialog {
                     host: pop.host
                     m: pop.model
                     inPopup: true
+                    // Loading took part of the time: start over once it's there.
+                    onPreviewLoaded: pop.refresh()
                     onCloseClicked: {
                         const job = jobRunning;
                         pop.leave(() => {

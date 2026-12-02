@@ -47,6 +47,7 @@
     <!-- When popups close: 0 = System Settings timeout, 1 = after notifTimeoutSecs, 2 = dynamic (by amount of text) -->
     <entry name="notifTimeoutMode" type="Int"><default>0</default></entry>
     <entry name="notifTimeoutSecs" type="Int"><default>5</default></entry>
+    <entry name="notifPreviews" type="Bool"><default>true</default></entry>
 
     <!-- Tiles -->
     <entry name="tileOrder" type="String"><default>network,wifi,bluetooth,airplane,saver,nightlight,darkmode,dnd,mic,screenshot</default></entry>

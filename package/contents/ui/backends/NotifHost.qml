@@ -67,14 +67,19 @@ Item {
     // When popups close: 0 = System Settings, 1 = fixed seconds, 2 = dynamic.
     readonly property int timeoutMode: Plasmoid.configuration.notifTimeoutMode
     readonly property int timeoutSecs: Math.max(1, Plasmoid.configuration.notifTimeoutSecs)
+    readonly property bool previews: Plasmoid.configuration.notifPreviews
     // Dynamic: about 3 s for a few words, plus reading time (~270 words/min),
     // a bit extra when there are buttons to reach; never more than 15 s.
     function dynamicTimeout(body, hasActions) {
         // Only the message itself counts, not the title.
-        const text = String(body || "").replace(/<[^>]*>/g, " ").replace(/&[a-z#0-9]+;/gi, " ").trim();
+        // Entities don't split words ("don&apos;t"), links aren't read word by word.
+        const media = previews ? U.mediaLink(body) : null;
+        const text = String(body || "").replace(/<[^>]*>/g, " ").replace(/&[a-z#0-9]+;/gi, "'")
+                                       .replace(/https?:\/\/\S+/gi, " link ").trim();
         const words = text ? text.split(/\s+/).length : 0;
         const ms = 2000 + words * 220 + (hasActions ? 1500 : 0);
-        return Math.round(Math.min(15000, Math.max(3000, ms)));
+        // A picture needs a moment to look at.
+        return Math.round(Math.min(15000, Math.max(media ? 5000 : 3000, ms)));
     }
 
     property int tick: 0
