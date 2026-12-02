@@ -13,10 +13,14 @@ permissions:
   contents: write
 
 jobs:
+  check:
+    uses: ./.github/workflows/ci.yml
+
   release:
+    needs: check
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Read version
         id: v
@@ -34,15 +38,11 @@ jobs:
             echo "exists=false" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Build elevenquick.plasmoid
-        if: steps.check.outputs.exists == 'false'
-        run: cd package && zip -qr ../elevenquick.plasmoid . -x '*/__pycache__/*' '*.pyc'
-
       - name: Publish release
         if: steps.check.outputs.exists == 'false'
         env:
           GH_TOKEN: ${{ github.token }}
           V: ${{ steps.v.outputs.version }}
         run: |
-          gh release create "v$V" elevenquick.plasmoid \
+          gh release create "v$V" releases/elevenquick.plasmoid \
             --title "v$V" --target "$GITHUB_SHA" --generate-notes

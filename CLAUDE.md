@@ -4,11 +4,12 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-Eleven Quick Settings: a KDE Plasma 6 (6.2+) plasmoid, written in QML/JS with small POSIX `sh` and Python helpers. It combines quick-settings tiles, sliders, app shortcuts, custom command tiles and a full system tray (StatusNotifierItem host). The widget id is `com.github.flesheatingbug.elevenquick`. There is no build step, test suite or linter: the `package/` directory *is* the plasmoid.
+Eleven Quick Settings: a KDE Plasma 6 (6.2+) plasmoid, written in QML/JS with small POSIX `sh` and Python helpers. It combines quick-settings tiles, sliders, app shortcuts, custom command tiles and a full system tray (StatusNotifierItem host). The widget id is `com.github.flesheatingbug.elevenquick`. There is no build step: the `package/` directory *is* the plasmoid. `check.sh` runs ShellCheck, syntax checks, the `util.js` tests in `tests/` and the release checksum; CI and `make-release.sh` run it.
 
 ## Commands
 
 ```sh
+sh check.sh                       # lint and tests (missing tools are skipped locally)
 sh install.sh --no-restart        # install/update from package/, add to panel if missing
 rm -rf ~/.cache/plasmashell/qmlcache && systemctl --user restart plasma-plasmashell   # load the new code
 plasmoidviewer -a package         # optional: run it standalone, if plasma-sdk is installed
@@ -39,7 +40,7 @@ Changes only show up after reinstalling and restarting plasmashell; stale QML is
 
 ## Releasing
 
-`make-release.sh <version>` bumps `package/metadata.json`, zips `package/` into `releases/elevenquick.plasmoid` (excluding `__pycache__`/`*.pyc`), writes `releases/latest.json` with the checksum, commits and pushes. Installed widgets update from those committed files, so `releases/` must stay in the repo. The `Release` GitHub workflow creates a GitHub release when the version in metadata.json changes on `main` (or on manual dispatch).
+`make-release.sh <version>` bumps `package/metadata.json`, zips `package/` into `releases/elevenquick.plasmoid` (excluding `__pycache__`/`*.pyc`), writes `releases/latest.json` with the checksum, commits and pushes. Installed widgets update from those committed files, so `releases/` must stay in the repo. The `Release` GitHub workflow runs the CI checks and publishes the committed `.plasmoid` as a GitHub release when the version in metadata.json changes on `main` (or on manual dispatch).
 
 ## Fork
 

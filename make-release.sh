@@ -15,6 +15,9 @@ rm -f releases/elevenquick.plasmoid
 SUM=$(sha256sum releases/elevenquick.plasmoid | cut -d' ' -f1)
 printf '{\n    "version": "%s",\n    "date": "%s",\n    "sha256": "%s"\n}\n' "$NEW" "$(date -u +%Y-%m-%d)" "$SUM" > releases/latest.json
 
+# Installed widgets update straight from main, so check before pushing.
+sh check.sh
+
 git add package releases
 git commit -m "Release v$NEW"
 git push
