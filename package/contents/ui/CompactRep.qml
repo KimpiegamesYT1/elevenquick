@@ -19,14 +19,17 @@ Item {
         const a = [];
         if (cfg.compactShowNetwork) a.push(qs.netIcon);
         if (cfg.compactShowVolume && qs.hasVolume) a.push(qs.volumeIcon);
-        if (cfg.compactShowBattery && qs.hasBattery) a.push(qs.batteryIcon);
+        // The theme's battery icon also shows power saver / performance mode.
+        const mode = qs.profile === "power-saver" ? "-profile-powersave"
+                   : qs.profile === "performance" ? "-profile-performance" : "";
+        if (cfg.compactShowBattery && qs.hasBattery) a.push(qs.batteryIcon + mode);
         if (a.length === 0) a.push(cfg.compactIcon || "preferences-system");
         return a;
     }
 
     // Arrow points away from the panel edge, and flips while the box is open.
     readonly property string arrowIcon: {
-        const open = overflow.visible;
+        const open = overflow.visible && !overflow.warming;
         switch (Plasmoid.location) {
         case PlasmaCore.Types.TopEdge: return open ? "arrow-up" : "arrow-down";
         case PlasmaCore.Types.LeftEdge: return open ? "arrow-left" : "arrow-right";
@@ -86,7 +89,7 @@ Item {
                 anchors.margins: 2
                 radius: 5
                 color: arrowDrop.containsDrag ? Kirigami.Theme.highlightColor : Kirigami.Theme.textColor
-                opacity: arrowDrop.containsDrag ? 0.3 : overflow.visible ? 0.14 : arrowMa.containsMouse ? 0.08 : 0
+                opacity: arrowDrop.containsDrag ? 0.3 : overflow.visible && !overflow.warming ? 0.14 : arrowMa.containsMouse ? 0.08 : 0
                 Behavior on opacity { NumberAnimation { duration: Kirigami.Units.shortDuration } }
             }
             // Drop a pinned icon on the arrow to put it back in the box.
@@ -109,7 +112,11 @@ Item {
                 id: arrowMa
                 anchors.fill: parent
                 hoverEnabled: true
-                onPressed: arrowBtn.wasOpen = overflow.visible
+                onPressed: {
+                    overflow.warmed = true;
+                    overflow.endWarmup();
+                    arrowBtn.wasOpen = overflow.visible;
+                }
                 onClicked: overflow.visible = !arrowBtn.wasOpen
             }
         }
@@ -165,6 +172,7 @@ Item {
                     // time one changes, such as while scrolling the volume.
                     model: compact.qsIcons.length
                     delegate: Kirigami.Icon {
+                        id: qsIcon
                         required property int index
                         source: compact.qsIcons[index] || ""
                         Layout.preferredWidth: compact.iconSize
@@ -186,6 +194,19 @@ Item {
                                 color: compact.qs.onAccent
                                 isMask: true
                             }
+                        }
+
+                        // Paints the battery icon's own mode symbol in colour:
+                        // green leaf (power saver), red rocket (performance).
+                        Kirigami.Icon {
+                            readonly property string mode: /-profile-(powersave|performance)$/.test(qsIcon.source)
+                                ? String(qsIcon.source).split("-profile-")[1] : ""
+                            visible: mode !== ""
+                            anchors.fill: parent
+                            source: mode ? Qt.resolvedUrl("../icons/mode-" + mode + ".svg") : ""
+                            color: mode === "powersave" ? Kirigami.Theme.positiveTextColor
+                                                        : Kirigami.Theme.negativeTextColor
+                            isMask: true
                         }
                     }
                 }

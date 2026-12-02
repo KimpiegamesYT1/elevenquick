@@ -14,10 +14,46 @@ PlasmaCore.Dialog {
 
     location: Plasmoid.location
     type: PlasmaCore.Dialog.PopupMenu
-    flags: Qt.WindowStaysOnTopHint
+    flags: warming ? Qt.WindowStaysOnTopHint | Qt.WindowDoesNotAcceptFocus | Qt.WindowTransparentForInput
+                   : Qt.WindowStaysOnTopHint
+    backgroundHints: warming ? PlasmaCore.Dialog.NoBackground : PlasmaCore.Dialog.StandardBackground
     hideOnWindowDeactivate: !dlg.tray.menuOpen
 
+    // The first time a window is shown it takes a few hundred ms to build.
+    // Do that once, fully transparent, shortly after the icons have loaded.
+    property bool warmed: false
+    property bool warming: false
+    function endWarmup() {
+        if (!warming)
+            return;
+        visible = false;
+        warming = false;
+    }
+    onFrameSwapped: if (warming) Qt.callLater(endWarmup)
+    property Timer warmTimer: Timer {
+        interval: 2000
+        running: !dlg.warmed && !!dlg.tray && dlg.tray.hidden.length > 0
+        onTriggered: {
+            dlg.warmed = true;
+            if (dlg.visible)
+                return;
+            dlg.warming = true;
+            dlg.visible = true;
+            warmLimit.start();
+        }
+    }
+    // Take keyboard focus on open, so Escape closes the box.
+    onVisibleChanged: if (visible && !warming) {
+        requestActivate();
+        mainItem.forceActiveFocus();
+    }
+    // In case no frame is ever reported.
+    property Timer warmLimit: Timer { id: warmLimit; interval: 1000; onTriggered: dlg.endWarmup() }
+
     mainItem: Item {
+        opacity: dlg.warming ? 0 : 1
+        focus: true
+        Keys.onEscapePressed: dlg.visible = false
         implicitWidth: col.implicitWidth + Kirigami.Units.smallSpacing * 2
         implicitHeight: col.implicitHeight + Kirigami.Units.smallSpacing * 2
         width: implicitWidth

@@ -25,6 +25,7 @@ RowLayout {
 
     IconButton {
         iconName: row.icon
+        iconSize: Kirigami.Units.iconSizes.smallMedium
         tip: row.tip
         onClicked: row.iconClicked()
     }

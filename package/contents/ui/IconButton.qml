@@ -8,6 +8,7 @@ Item {
     property string iconName
     property string tip
     property int size: 32
+    property int iconSize: Kirigami.Units.iconSizes.small
     signal clicked()
 
     implicitWidth: size
@@ -23,7 +24,7 @@ Item {
 
     Kirigami.Icon {
         anchors.centerIn: parent
-        width: Kirigami.Units.iconSizes.small
+        width: btn.iconSize
         height: width
         source: btn.iconName
         color: Kirigami.Theme.textColor

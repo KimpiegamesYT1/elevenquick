@@ -44,6 +44,7 @@ Item {
             const last = out.trim().split("\n").pop() || "";
             if (last === "ok") {
                 phase = "installed";
+                restartPlasma();     // load the new version straight away
             } else {
                 phase = "error";
                 error = last.replace(/^error=/, "") || i18n("Update failed");

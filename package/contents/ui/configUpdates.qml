@@ -34,7 +34,7 @@ KCM.SimpleKCM {
                 : Kirigami.MessageType.Positive
             text: upd.phase === "error" ? upd.error
                 : upd.phase === "installing" ? i18n("Downloading and installing %1…", upd.latest)
-                : upd.phase === "installed" ? i18n("Version %1 is installed. Restart Plasma to start using it.", upd.latest)
+                : upd.phase === "installed" ? i18n("Version %1 is installed, restarting Plasma…", upd.latest)
                 : upd.phase === "checking" ? ""
                 : upd.available ? i18n("Version %1 is available.", upd.latest)
                 : upd.latest ? i18n("You're up to date.") : ""
@@ -51,7 +51,7 @@ KCM.SimpleKCM {
                 visible: upd.available && upd.phase !== "installed"
                 enabled: upd.phase !== "installing"
                 icon.name: "update-none"
-                text: i18n("Update to %1", upd.latest)
+                text: i18n("Update to %1 and restart", upd.latest)
                 highlighted: true
                 onClicked: upd.install()
             }

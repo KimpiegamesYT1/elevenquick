@@ -81,6 +81,85 @@ Item {
         anchors { left: parent.left; right: parent.right; top: parent.top; margins: full.pad }
         spacing: full.cfg.spacing * 1.5
 
+        // Update banner: at the very top; one click installs and restarts Plasma.
+        // Coloured with the theme's green.
+        Rectangle {
+            Layout.fillWidth: true
+            visible: full.upd.available || full.upd.phase === "installing" || full.upd.phase === "installed"
+                     || (full.upd.phase === "error" && full.upd.available)
+            implicitHeight: updRow.implicitHeight + Kirigami.Units.smallSpacing * 3
+            radius: Math.min(full.cfg.cornerRadius, height / 2)
+            color: Qt.alpha(Kirigami.Theme.positiveTextColor, 0.2)
+            border.width: 1
+            border.color: Qt.alpha(Kirigami.Theme.positiveTextColor, 0.6)
+
+            RowLayout {
+                id: updRow
+                anchors { fill: parent; leftMargin: Kirigami.Units.largeSpacing; rightMargin: Kirigami.Units.smallSpacing * 1.5 }
+                spacing: Kirigami.Units.smallSpacing
+                Kirigami.Icon {
+                    source: full.upd.phase === "installed" ? "dialog-ok-apply"
+                          : full.upd.phase === "error" ? "dialog-error" : "update-none"
+                    Layout.preferredWidth: Kirigami.Units.iconSizes.small
+                    Layout.preferredHeight: Kirigami.Units.iconSizes.small
+                    color: full.upd.phase === "error" ? Kirigami.Theme.negativeTextColor : Kirigami.Theme.positiveTextColor
+                    isMask: true
+                }
+                PC3.Label {
+                    Layout.fillWidth: true
+                    elide: Text.ElideRight
+                    text: full.upd.phase === "installing" ? i18n("Updating to %1…", full.upd.latest)
+                        : full.upd.phase === "installed" ? i18n("Updated, restarting Plasma…")
+                        : full.upd.phase === "error" ? full.upd.error
+                        : i18n("Version %1 is available", full.upd.latest)
+                }
+                PC3.BusyIndicator {
+                    visible: full.upd.phase === "installing"
+                    Layout.preferredWidth: Kirigami.Units.iconSizes.smallMedium
+                    Layout.preferredHeight: Kirigami.Units.iconSizes.smallMedium
+                    running: visible
+                }
+                // Filled green pill; the theme's flat button looked lost here.
+                Rectangle {
+                    id: updBtn
+                    visible: full.upd.phase !== "installing"
+                    implicitWidth: updText.implicitWidth + Kirigami.Units.gridUnit * 1.6
+                    implicitHeight: updText.implicitHeight + Kirigami.Units.smallSpacing * 2.5
+                    radius: height / 2
+                    color: updMa.pressed ? Qt.darker(Kirigami.Theme.positiveTextColor, 1.2)
+                         : updMa.containsMouse || activeFocus ? Qt.lighter(Kirigami.Theme.positiveTextColor, 1.15)
+                         : Kirigami.Theme.positiveTextColor
+                    Behavior on color { ColorAnimation { duration: Kirigami.Units.shortDuration } }
+
+                    function activate() {
+                        full.upd.phase === "installed" ? full.upd.restartPlasma() : full.upd.install();
+                    }
+                    activeFocusOnTab: true
+                    Accessible.role: Accessible.Button
+                    Accessible.name: updText.text
+                    Accessible.onPressAction: activate()
+                    Keys.onReturnPressed: activate()
+                    Keys.onSpacePressed: activate()
+
+                    PC3.Label {
+                        id: updText
+                        anchors.centerIn: parent
+                        text: full.upd.phase === "installed" ? i18n("Restart")
+                            : full.upd.phase === "error" ? i18n("Try again") : i18n("Update")
+                        color: "white"
+                        font.weight: Font.DemiBold
+                    }
+                    MouseArea {
+                        id: updMa
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: updBtn.activate()
+                    }
+                }
+            }
+        }
+
         // Shortcuts (top)
         Loader {
             Layout.fillWidth: true
@@ -149,50 +228,6 @@ Item {
             sourceComponent: shortcutGrid
         }
 
-        // Update banner
-        Rectangle {
-            Layout.fillWidth: true
-            visible: full.upd.available || full.upd.phase === "installing" || full.upd.phase === "installed"
-                     || (full.upd.phase === "error" && full.upd.available)
-            implicitHeight: updRow.implicitHeight + Kirigami.Units.smallSpacing * 2
-            radius: Math.min(full.cfg.cornerRadius, height / 2)
-            color: Qt.rgba(full.qs.accent.r, full.qs.accent.g, full.qs.accent.b, 0.18)
-            border.width: 1
-            border.color: Qt.rgba(full.qs.accent.r, full.qs.accent.g, full.qs.accent.b, 0.35)
-
-            RowLayout {
-                id: updRow
-                anchors { fill: parent; leftMargin: Kirigami.Units.largeSpacing; rightMargin: Kirigami.Units.smallSpacing }
-                spacing: Kirigami.Units.smallSpacing
-                Kirigami.Icon {
-                    source: full.upd.phase === "installed" ? "dialog-ok-apply"
-                          : full.upd.phase === "error" ? "dialog-error" : "update-none"
-                    Layout.preferredWidth: Kirigami.Units.iconSizes.small
-                    Layout.preferredHeight: Kirigami.Units.iconSizes.small
-                }
-                PC3.Label {
-                    Layout.fillWidth: true
-                    elide: Text.ElideRight
-                    text: full.upd.phase === "installing" ? i18n("Updating to %1…", full.upd.latest)
-                        : full.upd.phase === "installed" ? i18n("Updated. Restart Plasma to finish.")
-                        : full.upd.phase === "error" ? full.upd.error
-                        : i18n("Version %1 is available", full.upd.latest)
-                }
-                PC3.BusyIndicator {
-                    visible: full.upd.phase === "installing"
-                    Layout.preferredWidth: Kirigami.Units.iconSizes.smallMedium
-                    Layout.preferredHeight: Kirigami.Units.iconSizes.smallMedium
-                    running: visible
-                }
-                PC3.Button {
-                    visible: full.upd.phase !== "installing"
-                    text: full.upd.phase === "installed" ? i18n("Restart")
-                        : full.upd.phase === "error" ? i18n("Try again") : i18n("Update")
-                    onClicked: full.upd.phase === "installed" ? full.upd.restartPlasma() : full.upd.install()
-                }
-            }
-        }
-
         // Only there while a USB drive is plugged in, or just after ejecting.
         UsbCard {
             Layout.fillWidth: true
@@ -221,9 +256,13 @@ Item {
                 Layout.preferredWidth: Kirigami.Units.iconSizes.small
                 Layout.preferredHeight: Kirigami.Units.iconSizes.small
                 Layout.leftMargin: Kirigami.Units.smallSpacing
+                // Opens the battery page; deliberately no hover effect.
+                TapHandler { enabled: parent.parent.showBat; onTapped: full.qs.page = "power" }
             }
             PC3.Label {
                 Layout.fillWidth: true
+                // Opens the battery page; deliberately no hover effect.
+                TapHandler { enabled: parent.parent.showBat; onTapped: full.qs.page = "power" }
                 elide: Text.ElideRight
                 opacity: 0.8
                 textFormat: Text.PlainText
