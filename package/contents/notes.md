@@ -1,2 +1,5 @@
-## Changed
-- Larger icons at the bottom of the popup, all the same size as the battery icon.
+## New
+- A setting to hide the app shortcuts (Shortcuts & Custom page).
+
+## Fixed
+- "Check now" on the Updates page now also shows the new version in the popup.
