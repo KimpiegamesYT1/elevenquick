@@ -54,7 +54,8 @@ Item {
         visible: active
         sourceComponent: full.qs.page === "wifi" ? wifiPage : full.qs.page === "bluetooth" ? btPage
                        : full.qs.page === "power" ? powerPage
-                       : full.qs.page === "notifications" ? notifPage : null
+                       : full.qs.page === "notifications" ? notifPage
+                       : full.qs.page === "sound" ? soundPage : full.qs.page === "mic" ? micPage : null
         opacity: 0
         onLoaded: { opacity = 0; slideIn.restart(); }
         // Slid with a transform: animating the margins would lay the whole
@@ -70,6 +71,9 @@ Item {
     Component { id: btPage; BluetoothPage { qs: full.qs } }
     Component { id: powerPage; PowerPage { qs: full.qs } }
     Component { id: notifPage; NotifPage { qs: full.qs } }
+    // By URL: SoundPage needs the audio module, which may be missing.
+    Component { id: soundPage; Loader { Component.onCompleted: setSource("SoundPage.qml", { qs: full.qs, input: false }) } }
+    Component { id: micPage; Loader { Component.onCompleted: setSource("SoundPage.qml", { qs: full.qs, input: true }) } }
 
     ColumnLayout {
         id: content
@@ -130,6 +134,8 @@ Item {
                 tip: full.qs.muted ? i18n("Unmute") : i18n("Mute")
                 value: full.qs.muted ? 0 : full.qs.volume
                 more: "kcm_pulseaudio"
+                morePage: full.qs.pa ? "sound" : ""
+                moreTip: full.qs.pa ? i18n("Choose output") : i18n("More settings")
                 onUserMoved: v => full.qs.setVolume(v)
                 onIconClicked: full.qs.toggleMute()
             }

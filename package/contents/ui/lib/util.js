@@ -110,3 +110,29 @@ function pageImage(html) {
     const url = m ? m[1].replace(/&amp;/g, "&") : "";
     return MEDIA_HOSTS.test(urlHost(url)) ? url : "";
 }
+
+// The one-time code (login, verification, PIN) in a notification, without
+// spaces or dashes, or "". It takes a keyword (Dutch or English) plus 4-8
+// digits that aren't a time, date or amount; with several, the nearest wins.
+function findCode(text) {
+    const s = String(text || "").replace(/<[^>]*>/g, " ").replace(/&nbsp;/g, " ")
+                                .replace(/https?:\/\/\S+/gi, " ").replace(/\d+([.,:\/]\d+)+/g, " ");
+    const words = /code|verifi|verify|one[- ]?time|eenmalig|authenti|\botp\b|\bpin\b|\b[2m]fa\b/gi;
+    const keys = [];
+    let m;
+    while ((m = words.exec(s)))
+        keys.push([m.index, words.lastIndex]);
+    const digits = /\b(\d{3}[ -]\d{3}|\d{4,8})\b/g;
+    let best = "", bestDist = Infinity;
+    while (keys.length && (m = digits.exec(s))) {
+        // "your code is 123456" is the usual order: before the word counts less.
+        keys.forEach(k => {
+            const d = m.index >= k[1] ? m.index - k[1] : (k[0] - digits.lastIndex) * 2 + 1;
+            if (d < bestDist) {
+                bestDist = d;
+                best = m[1].replace(/[ -]/, "");
+            }
+        });
+    }
+    return best;
+}

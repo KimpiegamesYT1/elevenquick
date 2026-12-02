@@ -418,6 +418,7 @@ PlasmoidItem {
         st = Object.assign({}, st, { mute: muted ? "0" : "1" });
         sh("mute", () => refreshFallback());
     }
+    function setMicMuted(m) { if (pa) pa.setMicMuted(m); }    // mic page, module only
     function toggleMic() {
         if (pa) { pa.toggleMic(); return; }
         st = Object.assign({}, st, { micmute: micMuted ? "0" : "1" });
@@ -563,7 +564,7 @@ PlasmoidItem {
         case "mic":
             return { label: i18n("Microphone"), sub: micMuted ? i18n("Muted") : i18n("On"),
                      icon: micMuted ? "microphone-sensitivity-muted" : "audio-input-microphone",
-                     active: !micMuted, available: hasMic, settings: "kcm_pulseaudio" };
+                     active: !micMuted, available: hasMic, settings: "kcm_pulseaudio", page: pa ? "mic" : "" };
         case "screenshot":
             return { label: i18n("Screenshot"), sub: i18n("Select region"), icon: "spectacle",
                      active: false, available: true, settings: "" };

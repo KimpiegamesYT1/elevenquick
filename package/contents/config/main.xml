@@ -48,6 +48,8 @@
     <entry name="notifTimeoutMode" type="Int"><default>0</default></entry>
     <entry name="notifTimeoutSecs" type="Int"><default>5</default></entry>
     <entry name="notifPreviews" type="Bool"><default>true</default></entry>
+    <!-- Two-step login codes: large with a copy button, and popups stay longer -->
+    <entry name="notifCodes" type="Bool"><default>false</default></entry>
 
     <!-- Tiles -->
     <entry name="tileOrder" type="String"><default>network,wifi,bluetooth,airplane,saver,nightlight,darkmode,dnd,mic,screenshot</default></entry>

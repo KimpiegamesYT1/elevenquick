@@ -7,6 +7,7 @@ import org.kde.plasma.components as PC3
 import org.kde.kquickcontrolsaddons as KQuickAddons
 import org.kde.notificationmanager as NotificationManager
 import "lib/util.js" as U
+import "backends"
 
 ColumnLayout {
     id: card
@@ -26,6 +27,9 @@ ColumnLayout {
     readonly property bool onlyLink: !!media && String(m.body || "").replace(/<[^>]*>/g, "").replace(/&amp;/g, "&").trim() === media.link
 
     spacing: Kirigami.Units.smallSpacing * 1.5
+
+    // A one-time code gets its own large line with a copy button.
+    readonly property string code: host && host.codes ? U.findCode((m.summary || "") + "\n" + (m.body || "")) : ""
 
     readonly property bool isJob: m.type === NotificationManager.Notifications.JobType
     readonly property bool jobRunning: isJob && m.jobState !== NotificationManager.Notifications.JobStateStopped
@@ -135,6 +139,52 @@ ColumnLayout {
                     maxHeight: Kirigami.Units.gridUnit * (card.inPopup ? 11 : 8)
                     onReadyChanged: if (ready) card.previewLoaded()
                     onClicked: Qt.openUrlExternally(card.media.link)
+                }
+            }
+        }
+    }
+
+    Loader {
+        Layout.fillWidth: true
+        active: card.code !== ""
+        visible: active
+        sourceComponent: Rectangle {
+            implicitHeight: codeRow.implicitHeight + Kirigami.Units.smallSpacing * 2
+            radius: 8
+            color: Qt.rgba(card.accent.r, card.accent.g, card.accent.b, 0.16)
+
+            property bool copied: false
+            // A popup has no keyboard focus, and Wayland then ignores a normal
+            // copy: wl-copy works regardless, where it is installed.
+            function copy() {
+                clip.text = card.code;
+                clip.selectAll();
+                clip.copy();
+                copier.run("command -v wl-copy >/dev/null && printf %s " + U.q(card.code) + " | wl-copy >/dev/null 2>&1");
+                copied = true;
+                copiedTimer.restart();
+            }
+            TextEdit { id: clip; visible: false }
+            Exec { id: copier }
+            Timer { id: copiedTimer; interval: 2000; onTriggered: parent.copied = false }
+
+            RowLayout {
+                id: codeRow
+                anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter
+                          leftMargin: Kirigami.Units.largeSpacing; rightMargin: Kirigami.Units.smallSpacing }
+                PC3.Label {
+                    Layout.fillWidth: true
+                    text: card.code
+                    textFormat: Text.PlainText
+                    font.family: "monospace"
+                    font.pointSize: Kirigami.Theme.defaultFont.pointSize * 1.7
+                    font.weight: Font.Bold
+                    font.letterSpacing: 3
+                }
+                PC3.Button {
+                    icon.name: parent.parent.copied ? "dialog-ok-apply" : "edit-copy"
+                    text: parent.parent.copied ? i18n("Copied") : i18n("Copy")
+                    onClicked: parent.parent.copy()
                 }
             }
         }

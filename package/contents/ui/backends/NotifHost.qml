@@ -68,18 +68,33 @@ Item {
     readonly property int timeoutMode: Plasmoid.configuration.notifTimeoutMode
     readonly property int timeoutSecs: Math.max(1, Plasmoid.configuration.notifTimeoutSecs)
     readonly property bool previews: Plasmoid.configuration.notifPreviews
-    // Dynamic: about 3 s for a few words, plus reading time (~270 words/min),
-    // a bit extra when there are buttons to reach; never more than 15 s.
-    function dynamicTimeout(body, hasActions) {
-        // Only the message itself counts, not the title.
+    readonly property bool codes: Plasmoid.configuration.notifCodes
+    // Dynamic: about 3.5 s for a few words, plus reading time (~240 words/min),
+    // a bit extra when there are buttons to reach; never more than 16 s.
+    // With codes on, a one-time code stays at least 10 s, to type it over.
+    function dynamicTimeout(summary, body, hasActions) {
+        // Only the message itself counts for reading time, not the title.
         // Entities don't split words ("don&apos;t"), links aren't read word by word.
         const media = previews ? U.mediaLink(body) : null;
         const text = String(body || "").replace(/<[^>]*>/g, " ").replace(/&[a-z#0-9]+;/gi, "'")
                                        .replace(/https?:\/\/\S+/gi, " link ").trim();
         const words = text ? text.split(/\s+/).length : 0;
-        const ms = 2000 + words * 220 + (hasActions ? 1500 : 0);
+        const ms = 2500 + words * 250 + (hasActions ? 1500 : 0);
         // A picture needs a moment to look at.
-        return Math.round(Math.min(15000, Math.max(media ? 5000 : 3000, ms)));
+        const least = codes && U.findCode((summary || "") + "\n" + (body || "")) ? 10000 : media ? 5500 : 3500;
+        return Math.round(Math.min(16000, Math.max(least, ms)));
+    }
+
+    // Popups on screen together are read one after another, so a new one gets
+    // half the time of those already showing on top (at most 8 s extra).
+    function queueTime(popup) {
+        let ms = 0;
+        for (let i = 0; i < popups.count; i++) {
+            const p = popups.objectAt(i);
+            if (p && p !== popup && p.visible && !p.leaving && p.effectiveTimeout > 0)
+                ms += (p.effectiveTimeout - p.queueBonus) / 2;
+        }
+        return Math.round(Math.min(8000, ms));
     }
 
     property int tick: 0

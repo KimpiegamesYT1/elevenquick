@@ -18,4 +18,5 @@ Item {
     }
     function toggleMute() { if (sink) sink.muted = !sink.muted; }
     function toggleMic() { if (source) source.muted = !source.muted; }
+    function setMicMuted(m) { if (source) source.muted = m; }
 }

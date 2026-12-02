@@ -28,9 +28,12 @@ PlasmaCore.Dialog {
     readonly property bool isCritical: model.urgency === NotificationManager.Notifications.CriticalUrgency
     readonly property int fileBonus: (model.urls || []).length > 0 ? 5000 : 0
     readonly property int ownTimeout: isCritical ? 0 : host.timeoutMode === 1 ? host.timeoutSecs * 1000
-                                    : host.timeoutMode === 2 ? host.dynamicTimeout(model.body, (model.actionLabels || []).length > 0)
+                                    : host.timeoutMode === 2 ? host.dynamicTimeout(model.summary, model.body, (model.actionLabels || []).length > 0)
                                     : 0
-    readonly property int defaultTimeout: (ownTimeout > 0 ? ownTimeout : host.settings.popupTimeout) + fileBonus
+    // Dynamic only: extra time for the popups it appeared next to. Set once.
+    property int queueBonus: 0
+    property bool queued: false
+    readonly property int defaultTimeout: (ownTimeout > 0 ? ownTimeout + queueBonus : host.settings.popupTimeout) + fileBonus
     readonly property int dismissTimeout: !host.settings.permanentJobPopups && isJob
                                           && model.jobState !== NotificationManager.Notifications.JobStateStopped ? defaultTimeout : 0
     readonly property int effectiveTimeout: isCritical && model.timeout === -1 ? 0
@@ -218,7 +221,17 @@ PlasmaCore.Dialog {
         Binding { target: card; property: "showTimeBar"; value: pop.effectiveTimeout > 0 && pop.host.settings.showPopupTimeout }
     }
 
-    onVisibleChanged: if (visible && fader.opacity === 0 && !leaving) inAnim.start()
+    onVisibleChanged: {
+        if (!visible)
+            return;
+        if (!queued) {
+            queued = true;
+            if (host.timeoutMode === 2)
+                queueBonus = host.queueTime(pop);
+        }
+        if (fader.opacity === 0 && !leaving)
+            inAnim.start();
+    }
 
     Component.onCompleted: {
         if (host.inhibited)

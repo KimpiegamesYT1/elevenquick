@@ -20,6 +20,7 @@ Rectangle {
     // Small pill on the right (e.g. "12 ms"), with a coloured dot.
     property string badge: ""
     property string badgeLevel: "none"   // "good", "fair", "bad" or "none"
+    property bool badgeDot: true         // false: a plain label, not a status
     readonly property color badgeColor: badgeLevel === "good" ? Kirigami.Theme.positiveTextColor
                                       : badgeLevel === "fair" ? Kirigami.Theme.neutralTextColor
                                       : badgeLevel === "bad" ? Kirigami.Theme.negativeTextColor
@@ -53,7 +54,7 @@ Rectangle {
 
         Item {
             Layout.fillWidth: true
-            implicitHeight: topRow.implicitHeight
+            implicitHeight: Math.max(topRow.implicitHeight, Kirigami.Units.gridUnit * 2)
             MouseArea {
                 id: ma
                 anchors.fill: parent
@@ -63,7 +64,7 @@ Rectangle {
             }
             RowLayout {
                 id: topRow
-                anchors { left: parent.left; right: parent.right
+                anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter
                           leftMargin: Kirigami.Units.smallSpacing; rightMargin: Kirigami.Units.smallSpacing }
                 spacing: Kirigami.Units.largeSpacing
                 Kirigami.Icon {
@@ -86,6 +87,7 @@ Rectangle {
                         opacity: 0.7
                         font: Kirigami.Theme.smallFont
                         text: row.subtitle
+                        visible: text !== ""
                         textFormat: Text.PlainText
                         elide: Text.ElideRight
                     }
@@ -96,7 +98,7 @@ Rectangle {
                     visible: active
                     sourceComponent: Rectangle {
                         // Width from the widest likely text, so it doesn't wobble; content centred.
-                        implicitWidth: 7 + 5 + badgeMetrics.advanceWidth + 20
+                        implicitWidth: Math.max(7 + 5 + badgeMetrics.advanceWidth, badgeRow.implicitWidth) + 20
                         implicitHeight: badgeRow.implicitHeight + 6
                         radius: height / 2
                         color: Qt.rgba(row.badgeColor.r, row.badgeColor.g, row.badgeColor.b, 0.15)
@@ -106,6 +108,7 @@ Rectangle {
                             anchors.centerIn: parent
                             spacing: 5
                             Rectangle {
+                                visible: row.badgeDot
                                 implicitWidth: 7; implicitHeight: 7; radius: 3.5
                                 color: row.badgeColor
                                 Behavior on color { ColorAnimation { duration: Kirigami.Units.longDuration } }

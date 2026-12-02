@@ -13,7 +13,9 @@ RowLayout {
     property string tip
     property real value: 0
     property real minimum: 0
-    property string more: ""
+    property string more: ""        // settings module the arrow opens ...
+    property string morePage: ""    // ... or a page in the popup instead
+    property string moreTip: i18n("More settings")
 
     signal userMoved(real v)
     signal iconClicked()
@@ -161,7 +163,7 @@ RowLayout {
         visible: row.more !== ""
         iconName: "arrow-right"
         size: 28
-        tip: i18n("More settings")
-        onClicked: row.qs.openSettings(row.more)
+        tip: row.moreTip
+        onClicked: row.morePage ? row.qs.page = row.morePage : row.qs.openSettings(row.more)
     }
 }
