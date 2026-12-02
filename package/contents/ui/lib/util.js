@@ -136,3 +136,16 @@ function findCode(text) {
     }
     return best;
 }
+
+// Release notes ("## New" headings with "- " bullets) -> [{title, items}].
+function parseNotes(md) {
+    const out = [];
+    String(md || "").split("\n").forEach(line => {
+        let m;
+        if ((m = /^##\s+(.+?)\s*$/.exec(line)))
+            out.push({ title: m[1], items: [] });
+        else if (out.length && (m = /^[-*]\s+(.+?)\s*$/.exec(line)))
+            out[out.length - 1].items.push(m[1]);
+    });
+    return out.filter(s => s.items.length > 0);
+}

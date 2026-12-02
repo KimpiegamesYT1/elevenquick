@@ -42,7 +42,7 @@ Changes only show up after reinstalling and restarting plasmashell; stale QML is
 
 `make-release.sh <version>` bumps `package/metadata.json`, zips `package/` into `releases/elevenquick.plasmoid` (excluding `__pycache__`/`*.pyc`), writes `releases/latest.json` with the checksum, commits and pushes. Installed widgets update from those committed files, so `releases/` must stay in the repo. The `Release` GitHub workflow runs the CI checks and publishes the committed `.plasmoid` as a GitHub release when the version in metadata.json changes on `main` (or on manual dispatch).
 
-**Release notes are required.** Before every release, rewrite `releases/notes.md`: a short, to-the-point list in English, written for users, of what is new and what changed since the previous version (`- ` bullets under `## New` / `## Changed` / `## Fixed`, no commit hashes or internal details). It becomes the text of the GitHub release.
+**Release notes are required.** Before every release, rewrite `releases/notes.md`: a short, to-the-point list in English, written for users, of what is new and what changed since the previous version (`- ` bullets under `## New` / `## Changed` / `## Fixed`, no commit hashes or internal details). It becomes the text of the GitHub release, and `make-release.sh` copies it to `package/contents/notes.md` for the "what's new" window (`WhatsNew.qml`) shown once after an update from the widget.
 
 ## Fork
 

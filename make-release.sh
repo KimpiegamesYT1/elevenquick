@@ -15,6 +15,8 @@ fi
 
 sed -i "s/\"Version\": *\"[^\"]*\"/\"Version\": \"$NEW\"/" package/metadata.json
 mkdir -p releases
+# Shipped with the widget, for the "what's new" window after an update.
+cp releases/notes.md package/contents/notes.md
 rm -f releases/elevenquick.plasmoid
 (cd package && zip -qr ../releases/elevenquick.plasmoid . -x '*/__pycache__/*' '*.pyc')
 SUM=$(sha256sum releases/elevenquick.plasmoid | cut -d' ' -f1)

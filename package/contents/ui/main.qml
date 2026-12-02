@@ -69,6 +69,35 @@ PlasmoidItem {
     Updater { id: updater; autoCheck: root.cfg.autoCheckUpdates }
     property alias updater: updater
 
+    // Once after an update: show what changed. The delay lets the panel settle.
+    property var whatsNew: null     // {version, notes}
+    Timer {
+        interval: 3000
+        running: true
+        onTriggered: root.run("sh " + U.q(updater.script) + " whatsnew", out => {
+            const m = /^version=(.*)\n([\s\S]*\S)/.exec(out);
+            if (m)
+                root.whatsNew = { version: m[1], notes: m[2] };
+        })
+    }
+    Loader {
+        active: root.whatsNew !== null
+        sourceComponent: Component {
+            WhatsNew {
+                version: root.whatsNew.version
+                accent: root.accent
+                notes: root.whatsNew.notes
+                screenRect: {
+                    const c = Plasmoid.containment;
+                    return Qt.rect(c.screenGeometry.x + c.availableScreenRect.x, c.screenGeometry.y + c.availableScreenRect.y,
+                                   c.availableScreenRect.width, c.availableScreenRect.height);
+                }
+                visible: true
+                onDismissed: root.whatsNew = null
+            }
+        }
+    }
+
     Exec { id: exec }
     function run(cmd, cb) { exec.run(cmd, cb); }
     function sh(args, cb) { exec.run("sh " + U.q(scriptPath) + " " + args, cb); }

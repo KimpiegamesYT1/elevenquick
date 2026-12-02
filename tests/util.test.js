@@ -6,7 +6,7 @@ const path = require("node:path");
 // util.js is a QML library, not a Node module: drop the pragma and evaluate it.
 const src = fs.readFileSync(path.join(__dirname, "../package/contents/ui/lib/util.js"), "utf8")
     .replace(/^\.pragma library$/m, "");
-const U = new Function(src + "\nreturn { q, parseKv, parseList, parseMap, versionGreater, findCode, mediaLink, pageImage };")();
+const U = new Function(src + "\nreturn { q, parseNotes, parseKv, parseList, parseMap, versionGreater, findCode, mediaLink, pageImage };")();
 
 test("q quotes for sh", () => {
     assert.strictEqual(U.q("a'b $x"), "'a'\\''b $x'");
@@ -32,4 +32,9 @@ test("media is only loaded from trusted hosts", () => {
     assert.strictEqual(U.mediaLink("https://evil.example/a.gif"), null);
     assert.strictEqual(U.mediaLink("see https://i.imgur.com/a.png.").src, "https://i.imgur.com/a.png");
     assert.strictEqual(U.pageImage('<meta property="og:image" content="https://evil.example/a.gif">'), "");
+});
+
+test("parseNotes groups bullets under headings", () => {
+    assert.deepStrictEqual(U.parseNotes("## New\n- a\n- b\n\n## Fixed\n\n_by someone_\n"),
+        [{ title: "New", items: ["a", "b"] }]);
 });

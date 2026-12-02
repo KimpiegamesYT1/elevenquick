@@ -3,6 +3,7 @@
 #   update.sh check    -> current=X / latest=Y / url=... / page=...  (or error=...)
 #   update.sh install  -> downloads the latest .plasmoid, checks it and installs it; prints ok / error=...
 #   update.sh restart  -> restarts plasmashell so the new version loads
+#   update.sh whatsnew -> once after an install: version=X and the release notes
 #
 # The latest build lives in the repo itself: releases/latest.json holds the
 # version (and the file's SHA-256) and releases/elevenquick.plasmoid is the
@@ -12,6 +13,8 @@ DIR=$(cd "$(dirname "$0")/../.." && pwd)
 RAW="https://raw.githubusercontent.com/$REPO/main/releases"
 ASSET="$RAW/elevenquick.plasmoid"
 PAGE="https://github.com/$REPO/commits/main"
+# Left behind by install, picked up by the new version after the restart.
+MARKER="${XDG_STATE_HOME:-$HOME/.local/state}/elevenquick-updated"
 
 current() {
     sed -n 's/.*"Version": *"\([^"]*\)".*/\1/p' "$DIR/metadata.json" | head -n1
@@ -60,10 +63,16 @@ case "$1" in
         if kpackagetool6 -t Plasma/Applet -u "$tmp/elevenquick.plasmoid" >/dev/null 2>&1 \
             || kpackagetool6 -t Plasma/Applet -i "$tmp/elevenquick.plasmoid" >/dev/null 2>&1; then
             rm -rf "$HOME/.cache/plasmashell/qmlcache"
+            mkdir -p "$(dirname "$MARKER")" && : > "$MARKER"
             echo ok
         else
             echo "error=kpackagetool6 could not install the update"
         fi ;;
+    whatsnew)
+        # Removing it first means only one widget instance shows the notes.
+        rm "$MARKER" 2>/dev/null || exit 0
+        echo "version=$(current)"
+        cat "$DIR/contents/notes.md" ;;
     restart)
         setsid -f sh -c 'sleep 1; systemctl --user restart plasma-plasmashell' >/dev/null 2>&1 </dev/null ;;
 esac
