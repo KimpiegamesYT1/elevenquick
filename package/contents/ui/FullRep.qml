@@ -253,8 +253,8 @@ Item {
 
             Kirigami.Icon {
                 source: parent.showBat ? full.qs.batteryIcon : full.qs.netIcon
-                Layout.preferredWidth: Kirigami.Units.iconSizes.small
-                Layout.preferredHeight: Kirigami.Units.iconSizes.small
+                Layout.preferredWidth: Kirigami.Units.gridUnit
+                Layout.preferredHeight: Kirigami.Units.gridUnit
                 Layout.leftMargin: Kirigami.Units.smallSpacing
                 // Opens the battery page; deliberately no hover effect.
                 TapHandler { enabled: parent.parent.showBat; onTapped: full.qs.page = "power" }
@@ -273,6 +273,7 @@ Item {
             }
             // Notification history; a dot while there are unread ones.
             IconButton {
+                iconSize: Kirigami.Units.gridUnit
                 visible: full.qs.notifHost !== null
                 iconName: "notifications"
                 tip: full.qs.notifHost && full.qs.notifHost.unreadCount > 0
@@ -287,16 +288,19 @@ Item {
                 }
             }
             IconButton {
+                iconSize: Kirigami.Units.gridUnit
                 iconName: "document-edit"
                 tip: i18n("Customise quick settings")
                 onClicked: full.qs.configure()
             }
             IconButton {
+                iconSize: Kirigami.Units.gridUnit
                 iconName: "configure"
                 tip: i18n("System Settings")
                 onClicked: full.qs.launch("systemsettings")
             }
             IconButton {
+                iconSize: Kirigami.Units.gridUnit
                 iconName: "system-shutdown"
                 tip: i18n("Power")
                 onClicked: full.qs.powerMenu()
