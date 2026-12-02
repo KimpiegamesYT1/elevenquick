@@ -4,6 +4,7 @@
 # a few actions that have no module, and reads state only as a fallback on
 # systems where one of those modules is missing.
 # Usage: eqs.sh <command> [arg]
+# "run" and "check" take the user's command from $EQS_CMD (or from [arg]).
 
 has() { command -v "$1" >/dev/null 2>&1; }
 
@@ -33,8 +34,9 @@ state() {
             if has nmcli; then
                 echo nethw=1; echo airplanehw=1
                 if nmcli -t -f TYPE device 2>/dev/null | grep -qx wifi; then echo wifihw=1; else echo wifihw=0; fi
-                if [ "$(nmcli radio wifi 2>/dev/null)" = enabled ]; then echo wifi=1; else echo wifi=0; fi
-                if [ "$(nmcli -t -f WIFI,WWAN radio 2>/dev/null)" = "disabled:disabled" ]; then echo airplane=1; else echo airplane=0; fi
+                radio=$(nmcli -t -f WIFI,WWAN radio 2>/dev/null)
+                case "$radio" in enabled:*) echo wifi=1 ;; *) echo wifi=0 ;; esac
+                if [ "$radio" = "disabled:disabled" ]; then echo airplane=1; else echo airplane=0; fi
                 act=$(nmcli -t -f TYPE,NAME connection show --active 2>/dev/null)
                 echo "net=$(printf '%s\n' "$act" | grep -E '^(802-3-ethernet|802-11-wireless|gsm|bluetooth):' | head -n1)"
                 echo "vpn=$(printf '%s\n' "$act" | grep -E '^(vpn|wireguard):' | head -n1 | cut -d: -f2-)"
@@ -176,7 +178,9 @@ case "$1" in
             busctl --user call $SB "/org/kde/ScreenBrightness/$d" $SB.Display SetBrightness iu $(( pct * m / 100 )) 1
         done ;;
     vol)
-        wpctl set-volume @DEFAULT_AUDIO_SINK@ "$2%" ;;
+        wpctl set-volume @DEFAULT_AUDIO_SINK@ "$2%"
+        # Turning it up also unmutes, as it does through the audio module.
+        if [ "$2" -gt 0 ]; then wpctl set-mute @DEFAULT_AUDIO_SINK@ 0; fi ;;
     mute)
         wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle ;;
     micmute)
@@ -184,9 +188,12 @@ case "$1" in
     run)
         # Detach from our output: a command that leaves something running in
         # the background (e.g. "... &") would otherwise keep the widget waiting.
-        sh -c "$2" >/dev/null 2>&1 </dev/null ;;
+        # Eval'd from the environment so the command is on nobody's command line.
+        export EQS_CMD="${2:-$EQS_CMD}"
+        sh -c 'eval "$EQS_CMD"' >/dev/null 2>&1 </dev/null ;;
     check)
-        if timeout 10 sh -c "$2" >/dev/null 2>&1 </dev/null; then echo 1; else echo 0; fi ;;
+        export EQS_CMD="${2:-$EQS_CMD}"
+        if timeout 10 sh -c 'eval "$EQS_CMD"' >/dev/null 2>&1 </dev/null; then echo 1; else echo 0; fi ;;
     launch)
         setsid -f sh -c "$2" >/dev/null 2>&1 </dev/null ;;
     logout)

@@ -3,6 +3,7 @@
 // Loaded through a Loader, so a missing module only disables these tiles.
 import QtQuick
 import org.kde.plasma.networkmanagement as PlasmaNM
+import "../lib/util.js" as U
 
 Item {
     id: nb
@@ -21,7 +22,23 @@ Item {
     // Sorted list of everything NetworkManager knows; the Wi-Fi page filters it.
     readonly property alias model: proxy
 
-    signal activationFailed(string connectionPath, string message)
+    // Every VPN/WireGuard profile, one row per UUID, sorted by name. Read from
+    // the unfiltered model: Plasma's proxy hides VPNs while NetworkManager is
+    // not "connected", and never brings WireGuard ones back on its own.
+    readonly property alias vpns: vpnList
+    property int vpnLive: 0            // connected or switching
+
+    // Why the last connection attempt failed; cleared after a minute.
+    property string lastError: ""
+    onLastErrorChanged: if (lastError) errorTimer.restart()
+
+    // Not reactive, just bookkeeping for connection attempts.
+    property var cancelled: ({})       // uuid: stopped on purpose
+    property var fresh: ({})           // ssid: when we asked for a new profile
+
+    ListModel { id: vpnList }
+    Timer { id: errorTimer; interval: 60000; onTriggered: nb.lastError = "" }
+    Exec { id: exec }
 
     PlasmaNM.NetworkModel { id: netModel }
     PlasmaNM.AppletProxyModel { id: proxy; sourceModel: netModel }
@@ -29,7 +46,8 @@ Item {
     PlasmaNM.AvailableDevices { id: devices }
     PlasmaNM.Handler {
         id: handler
-        onConnectionActivationFailed: (path, message) => nb.activationFailed(path, message)
+        // Only sent for a wrong password; Plasma removes the profile itself.
+        onConnectionActivationFailed: (path, message) => nb.lastError = message || i18n("Could not connect")
     }
 
     // ------------------------------------------------ active connection
@@ -37,11 +55,24 @@ Item {
         id: rows
         model: netModel
         delegate: QtObject {
+            id: entry
+            property bool tried: false     // seen connecting, not yet settled
+            property bool isNew: false     // profile made by this very attempt
+            readonly property string uuid: model.Uuid || ""
+            readonly property string ssid: model.Ssid || ""
+            readonly property string path: model.ConnectionPath || ""
+            readonly property string devicePath: model.DevicePath || ""
+            readonly property string specificPath: model.SpecificPath || ""
             readonly property int type: model.Type
             readonly property int state: model.ConnectionState
             readonly property string name: model.Name || ""
             readonly property string icon: model.ConnectionIcon || ""
-            onStateChanged: recompute.restart()
+            onStateChanged: { nb.track(entry); recompute.restart(); }
+            Component.onCompleted: nb.track(entry)
+            onUuidChanged: recompute.restart()
+            onPathChanged: recompute.restart()
+            onDevicePathChanged: recompute.restart()
+            onSpecificPathChanged: recompute.restart()
             onNameChanged: recompute.restart()
             onIconChanged: recompute.restart()
         }
@@ -58,8 +89,16 @@ Item {
                            : (t === PlasmaNM.Enums.Gsm || t === PlasmaNM.Enums.Cdma || t === PlasmaNM.Enums.Bluetooth) ? 2 : -1;
             let best = null;
             let vpn = "";
+            const vpnByUuid = {};
             for (let i = 0; i < rows.count; i++) {
                 const r = rows.objectAt(i);
+                if (r && r.uuid && r.path && nb.isVpn(r.type, r.icon)) {
+                    // A profile can be listed once per device: keep the busiest.
+                    const old = vpnByUuid[r.uuid];
+                    if (!old || nb.weight(r.state, r.devicePath) > nb.weight(old.connState, old.devicePath))
+                        vpnByUuid[r.uuid] = { uuid: r.uuid, name: r.name, path: r.path, devicePath: r.devicePath,
+                                              specificPath: r.specificPath, connState: r.state };
+                }
                 if (r && r.state === PlasmaNM.Enums.Activated && !vpn && nb.isVpn(r.type, r.icon))
                     vpn = r.name;
                 if (!r || r.state !== PlasmaNM.Enums.Activated || rank(r.type) < 0)
@@ -71,6 +110,65 @@ Item {
                        : best.type === PlasmaNM.Enums.Wireless ? "wifi" : "other";
             nb.netName = best ? best.name : "";
             nb.vpnName = vpn;
+            nb.syncVpns(vpnByUuid);
+        }
+    }
+
+    function weight(state, devicePath) {
+        return (state === PlasmaNM.Enums.Activated ? 6 : state === PlasmaNM.Enums.Deactivating ? 4
+                : state === PlasmaNM.Enums.Activating ? 2 : 0) + (devicePath ? 1 : 0);
+    }
+
+    // Updated in place, so the rows (and their pings) survive every change.
+    function syncVpns(byUuid) {
+        for (let i = vpnList.count - 1; i >= 0; i--)
+            if (!byUuid[vpnList.get(i).uuid])
+                vpnList.remove(i);
+        const want = Object.values(byUuid).sort((a, b) => a.name.localeCompare(b.name) || a.uuid.localeCompare(b.uuid));
+        want.forEach((v, i) => {
+            let j = i;
+            while (j < vpnList.count && vpnList.get(j).uuid !== v.uuid)
+                j++;
+            if (j === vpnList.count) {
+                vpnList.insert(i, v);
+            } else {
+                if (j !== i)
+                    vpnList.move(j, i, 1);
+                vpnList.set(i, v);
+            }
+        });
+        nb.vpnLive = want.filter(v => v.connState === PlasmaNM.Enums.Activated
+                                      || v.connState === PlasmaNM.Enums.Activating
+                                      || v.connState === PlasmaNM.Enums.Deactivating).length;
+    }
+
+    // Follows one connection from "connecting" to how it ends.
+    function track(r) {
+        if (r.state === PlasmaNM.Enums.Activating) {
+            r.tried = true;
+            // Only right after asking: an old mark must never get some
+            // later profile with the same name removed.
+            if (r.ssid && fresh[r.ssid]) {
+                r.isNew = Date.now() - fresh[r.ssid] < 15000;
+                delete fresh[r.ssid];
+            }
+        } else if (r.state === PlasmaNM.Enums.Activated) {
+            r.tried = false;
+            r.isNew = false;
+            delete cancelled[r.uuid];
+        } else if (r.state === PlasmaNM.Enums.Deactivated && r.tried) {
+            r.tried = false;
+            const onPurpose = cancelled[r.uuid] === true
+                              || (r.type === PlasmaNM.Enums.Wireless && !conns.wirelessEnabled);
+            delete cancelled[r.uuid];
+            // A profile that never worked would only keep a wrong password
+            // around, so the next click asks for it again.
+            if (r.isNew && r.path) {
+                r.isNew = false;
+                handler.removeConnection(r.path);
+            }
+            if (!onPurpose && !lastError)
+                lastError = i18n("Could not connect to %1", r.name);
         }
     }
 
@@ -89,7 +187,12 @@ Item {
     }
 
     function isOpen(securityType) {
-        return securityType === PlasmaNM.Enums.NoneSecurity;
+        return securityType === PlasmaNM.Enums.NoneSecurity || securityType === PlasmaNM.Enums.OWE;
+    }
+
+    // WPA/WPA2 refuses passwords under 8 characters without saying so.
+    function minPassword(securityType) {
+        return securityType === PlasmaNM.Enums.WpaPsk || securityType === PlasmaNM.Enums.Wpa2Psk ? 8 : 1;
     }
 
     // Networks that need a username/certificate are set up in System Settings.
@@ -105,14 +208,32 @@ Item {
     readonly property int activating: PlasmaNM.Enums.Activating
     readonly property int deactivating: PlasmaNM.Enums.Deactivating
 
-    // n: {itemType, connectionPath, devicePath, specificPath}
+    // n: {itemType, connectionPath, devicePath, specificPath, uuid, ssid}
     function connectTo(n, password) {
-        if (n.itemType === savedItem && n.connectionPath)
+        starting(n);
+        delete fresh[n.ssid];
+        if (n.itemType === savedItem && n.connectionPath) {
             handler.activateConnection(n.connectionPath, n.devicePath, n.specificPath);
-        else if (password)
+            return;
+        }
+        fresh[n.ssid] = Date.now();
+        if (password)
             handler.addAndActivateConnection(n.devicePath, n.specificPath, password);
         else
             handler.addAndActivateConnection(n.devicePath, n.specificPath);
+    }
+
+    // A new attempt: forget the old error, and don't report whatever this one
+    // pushes off the same device as a failure.
+    function starting(n) {
+        lastError = "";
+        delete cancelled[n.uuid];
+        for (let i = 0; i < rows.count; i++) {
+            const r = rows.objectAt(i);
+            if (r && n.devicePath && r.devicePath === n.devicePath && r.uuid !== n.uuid
+                    && r.state === PlasmaNM.Enums.Activating)
+                cancelled[r.uuid] = true;
+        }
     }
 
     // VPN and WireGuard profiles. The QML enum has no WireGuard entry, but
@@ -122,10 +243,33 @@ Item {
     }
 
     function connectVpn(n) {
-        if (n.connectionPath)
-            handler.activateConnection(n.connectionPath, n.devicePath || "", n.specificPath || "");
+        if (!n.connectionPath)
+            return;
+        lastError = "";
+        delete cancelled[n.uuid];
+        handler.activateConnection(n.connectionPath, n.devicePath || "", n.specificPath || "");
     }
 
+    // Takes a connection down whatever it is doing, also halfway through
+    // connecting. Plasma's own deactivate needs the matching device, which a
+    // WireGuard or half-made connection may not have, so ask nmcli by UUID.
+    function stop(n) {
+        cancelled[n.uuid] = true;
+        if (!n.uuid) {
+            handler.deactivateConnection(n.connectionPath, n.devicePath);
+            return;
+        }
+        exec.run("LC_ALL=C nmcli -w 15 connection down uuid " + U.q(n.uuid) + " 2>&1", (out, code) => {
+            if (code === 0 || code === 10)      // 10: it was no longer active
+                return;
+            if (code === 127)                   // no nmcli
+                handler.deactivateConnection(n.connectionPath, n.devicePath);
+            else
+                nb.lastError = out.trim() || i18n("Could not disconnect");
+        });
+    }
+
+    // A connected network: this also keeps the device from rejoining at once.
     function disconnectFrom(n) {
         handler.deactivateConnection(n.connectionPath, n.devicePath);
     }

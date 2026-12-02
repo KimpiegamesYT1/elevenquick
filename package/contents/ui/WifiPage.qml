@@ -19,7 +19,6 @@ ColumnLayout {
     property string askPw: ""      // row showing the password box
     // Kept here, not in the row: a re-sort hands the box to another delegate.
     property string pwText: ""
-    property string error: ""
     property int shownCount: 0
 
     spacing: Kirigami.Units.smallSpacing
@@ -35,13 +34,6 @@ ColumnLayout {
                 if (r && r.wanted) n++;
             }
             pg.shownCount = n;
-        }
-    }
-
-    Connections {
-        target: pg.nw
-        function onActivationFailed(path, message) {
-            pg.error = message || i18n("Could not connect");
         }
     }
 
@@ -168,11 +160,13 @@ ColumnLayout {
                     readonly property bool wanted: type === pg.nw.wirelessType && itemType !== pg.nw.unavailableItem
                                                    && !model.Duplicate && ssid !== ""
                     readonly property bool active: connState === pg.nw.activated
+                    readonly property bool connecting: connState === pg.nw.activating
                     readonly property bool known: itemType === pg.nw.savedItem
                     readonly property bool secure: !pg.nw.isOpen(securityType)
                     readonly property string bars: strength > 80 ? "100" : strength > 60 ? "80" : strength > 40 ? "60" : strength > 20 ? "40" : "20"
                     readonly property var net: ({ itemType: model.ItemType, connectionPath: model.ConnectionPath || "",
-                                                  devicePath: model.DevicePath || "", specificPath: model.SpecificPath || "" })
+                                                  devicePath: model.DevicePath || "", specificPath: model.SpecificPath || "",
+                                                  uuid: model.Uuid || "", ssid: model.Ssid || "" })
 
                     visible: wanted
                     onWantedChanged: pg.recount()
@@ -209,7 +203,9 @@ ColumnLayout {
                         }
                     }
                     open: pg.selected === uniqueName
-                    busy: connState === pg.nw.activating || connState === pg.nw.deactivating
+                    busy: connecting || connState === pg.nw.deactivating
+                    cancellable: connecting
+                    onCancel: pg.nw.stop(net)
                     subtitle: connState === pg.nw.activating ? i18n("Connecting…")
                             : connState === pg.nw.deactivating ? i18n("Disconnecting…")
                             : active ? i18n("Connected")
@@ -217,7 +213,6 @@ ColumnLayout {
                             : secure ? i18n("Secured") : i18n("Open")
 
                     function connectNow(pw) {
-                        pg.error = "";
                         if (!known && pg.nw.isEnterprise(securityType)) {
                             pg.qs.openSettings("kcm_networkmanagement");
                             return;
@@ -229,7 +224,7 @@ ColumnLayout {
                     }
 
                     onClicked: {
-                        pg.error = "";
+                        pg.nw.lastError = "";
                         pg.pwText = "";
                         if (open) { pg.selected = ""; return; }
                         pg.selected = uniqueName;
@@ -262,7 +257,7 @@ ColumnLayout {
                                 // row, which would open it again.
                                 function submit(event) {
                                     event.accepted = true;
-                                    if (text.length > 0) row.connectNow(text);
+                                    if (text.length >= pg.nw.minPassword(row.securityType)) row.connectNow(text);
                                 }
                                 Keys.onReturnPressed: event => submit(event)
                                 Keys.onEnterPressed: event => submit(event)
@@ -276,10 +271,12 @@ ColumnLayout {
                                 onClicked: { pg.nw.forget(row.net); pg.selected = ""; }
                             }
                             PC3.Button {
-                                enabled: !row.busy && (!pw.visible || pw.text.length > 0)
-                                text: row.active ? i18n("Disconnect") : i18n("Connect")
-                                onClicked: row.active ? pg.nw.disconnectFrom(row.net)
-                                                      : row.connectNow(pw.visible ? pw.text : "")
+                                enabled: row.connecting || row.active
+                                         || (!row.busy && (!pw.visible || pw.text.length >= pg.nw.minPassword(row.securityType)))
+                                text: row.connecting ? i18n("Cancel") : row.active ? i18n("Disconnect") : i18n("Connect")
+                                onClicked: row.connecting ? pg.nw.stop(row.net)
+                                         : row.active ? pg.nw.disconnectFrom(row.net)
+                                         : row.connectNow(pw.visible ? pw.text : "")
                             }
                         }
                     }
@@ -302,27 +299,9 @@ ColumnLayout {
     // ---- VPN profiles, fixed at the bottom (they work on any connection,
     // so they stay here even with Wi-Fi off). Click a row to switch it.
     // Collapsed by default: then only connected (or connecting) VPNs show.
-    property int vpnCount: 0
-    property int vpnLive: 0            // connected or busy
+    readonly property int vpnCount: nw.vpns.count
+    readonly property int vpnLive: nw.vpnLive
     property bool vpnOpen: false
-    Timer {
-        id: vpnCountTimer
-        interval: 30
-        // start(), never restart(): with many networks the model changes all
-        // the time, and a restarting timer would never get to count.
-        onTriggered: {
-            let n = 0, live = 0;
-            for (let i = 0; i < vpnRows.count; i++) {
-                const r = vpnRows.itemAt(i);
-                if (r && r.wanted) { n++; if (r.active || r.busy) live++; }
-            }
-            pg.vpnCount = n;
-            pg.vpnLive = live;
-        }
-    }
-
-    // Safety net: recount now and then while the page is open.
-    Timer { interval: 1500; repeat: true; running: true; onTriggered: vpnCountTimer.start() }
 
     ColumnLayout {
         Layout.fillWidth: true
@@ -376,21 +355,13 @@ ColumnLayout {
         }
 
         Repeater {
-            id: vpnRows
-            model: pg.nw.model
-            onCountChanged: vpnCountTimer.start()
+            model: pg.nw.vpns
 
-            // The model holds every network; only VPN entries get a real row,
-            // the rest stay an empty Item so the list isn't built twice.
-            delegate: Item {
+            delegate: ListRow {
                 id: vrow
-                readonly property int connState: model.ConnectionState
-                readonly property bool wanted: pg.nw.isVpn(model.Type, model.ConnectionIcon || "")
-                                               && !model.Duplicate && !!model.ConnectionPath
+                readonly property int connState: model.connState
                 readonly property bool active: connState === pg.nw.activated
-                readonly property bool busy: connState === pg.nw.activating || connState === pg.nw.deactivating
-                readonly property string name: model.Name || ""
-                readonly property string uuid: model.Uuid || ""
+                readonly property bool connecting: connState === pg.nw.activating
 
                 // Address to ping through this VPN; looked up once it's up,
                 // and retried while nothing in the tunnel answers.
@@ -398,10 +369,10 @@ ColumnLayout {
                 property bool pingNone: false
                 property bool resolving: false
                 function resolvePing() {
-                    if (!wanted || !active || !uuid || resolving)
+                    if (!active || resolving)
                         return;
                     resolving = true;
-                    vexec.run("sh " + pg.qs.q(pg.qs.scriptPath) + " vpnip " + pg.qs.q(uuid), out => {
+                    vexec.run("sh " + pg.qs.q(pg.qs.scriptPath) + " vpnip " + pg.qs.q(model.uuid), out => {
                         vrow.resolving = false;
                         if (!vrow.active)
                             return;
@@ -410,62 +381,53 @@ ColumnLayout {
                         vrow.pingNone = !m;
                     });
                 }
-                Exec { id: vexec }
                 function net() {
-                    return { itemType: model.ItemType, connectionPath: model.ConnectionPath || "",
-                             devicePath: model.DevicePath || "", specificPath: model.SpecificPath || "" };
+                    return { connectionPath: model.path, devicePath: model.devicePath,
+                             specificPath: model.specificPath, uuid: model.uuid };
                 }
-
-                // Folded: only the VPNs that are on (or switching) stay visible.
-                visible: wanted && (pg.vpnOpen || active || busy)
-                Layout.fillWidth: true
-                implicitHeight: rowL.item ? rowL.item.implicitHeight : 0
-                onWantedChanged: vpnCountTimer.start()
+                Item {
+                    visible: false
+                    Exec { id: vexec }
+                    Timer {
+                        interval: vrow.pingNone ? 10000 : 1000
+                        repeat: true
+                        running: vrow.active && vrow.pingIp === ""
+                        onTriggered: vrow.resolvePing()
+                    }
+                    Pinger { id: vpnPing; qs: pg.qs; host: vrow.pingIp; running: vrow.active }
+                }
                 onActiveChanged: {
-                    vpnCountTimer.start();
                     pingIp = "";
                     pingNone = false;
                     // Connected: fold the list again, leaving just this one.
                     if (active) pg.vpnOpen = false;
                 }
-                onBusyChanged: vpnCountTimer.start()
-                Component.onCompleted: vpnCountTimer.start()
 
-                Loader {
-                    id: rowL
-                    width: parent.width
-                    active: vrow.wanted
-                    sourceComponent: ListRow {
-                        qs: pg.qs
-                        icon: "network-vpn"
-                        Timer {
-                            interval: vrow.pingNone ? 10000 : 1000
-                            repeat: true
-                            running: vrow.active && vrow.pingIp === ""
-                            onTriggered: vrow.resolvePing()
-                        }
-                        Pinger { id: vpnPing; visible: false; qs: pg.qs; host: vrow.pingIp; running: vrow.active }
-                        title: vrow.name
-                        highlighted: vrow.active
-                        // Connection quality, measured by pinging into the tunnel.
-                        readonly property string quality: vrow.pingNone ? "none" : vpnPing.quality
-                        badge: !vrow.active ? "" : quality === "good" ? i18n("Good")
-                             : quality === "fair" ? i18n("Fair") : quality === "bad" ? i18n("Poor")
-                             : quality === "none" ? i18n("None") : "…"
-                        badgeLevel: quality || "none"
-                        busy: vrow.busy
-                        subtitle: vrow.connState === pg.nw.activating ? i18n("Connecting…")
-                                : vrow.connState === pg.nw.deactivating ? i18n("Disconnecting…")
-                                : vrow.active ? i18n("Connected") : i18n("Not connected")
+                // Folded: only the VPNs that are on (or switching) stay visible.
+                visible: pg.vpnOpen || active || busy
+                qs: pg.qs
+                icon: "network-vpn"
+                title: model.name
+                highlighted: active
+                // Connection quality, measured by pinging into the tunnel.
+                readonly property string quality: pingNone ? "none" : vpnPing.quality
+                badge: !active ? "" : quality === "good" ? i18n("Good")
+                     : quality === "fair" ? i18n("Fair") : quality === "bad" ? i18n("Poor")
+                     : quality === "none" ? i18n("None") : "…"
+                badgeLevel: quality || "none"
+                busy: connecting || connState === pg.nw.deactivating
+                cancellable: connecting
+                onCancel: pg.nw.stop(net())
+                subtitle: connecting ? i18n("Connecting…")
+                        : connState === pg.nw.deactivating ? i18n("Disconnecting…")
+                        : active ? i18n("Connected") : i18n("Not connected")
 
-                        onClicked: {
-                            if (vrow.busy)
-                                return;
-                            pg.error = "";
-                            if (vrow.active) pg.nw.disconnectFrom(vrow.net());
-                            else pg.nw.connectVpn(vrow.net());
-                        }
-                    }
+                // While busy a click does nothing: the stop button cancels.
+                onClicked: {
+                    if (busy)
+                        return;
+                    if (active) pg.nw.stop(net());
+                    else pg.nw.connectVpn(net());
                 }
             }
         }
@@ -473,8 +435,8 @@ ColumnLayout {
 
     PC3.Label {
         Layout.fillWidth: true
-        visible: pg.error.length > 0
-        text: pg.error
+        visible: text.length > 0
+        text: pg.nw.lastError
         textFormat: Text.PlainText
         color: Kirigami.Theme.negativeTextColor
         wrapMode: Text.Wrap

@@ -117,7 +117,11 @@ Item {
     property int sameIcon: 0              // helper runs in a row that changed nothing
     property bool iconAgain: false
     function loadIcon() {
-        if (viaHelper) { runHelper(); return; }
+        if (viaHelper) {
+            runHelper();
+            if (status === "NeedsAttention" && !attention) resolveAttention();
+            return;
+        }
         let left = 3;
         const done = () => { if (--left === 0) resolveIcon(); };
         get("IconName", v => { const n = U.str(v); if (n !== iconName) sameIcon = 0; iconName = n; done(); });
@@ -129,6 +133,7 @@ Item {
     function resolveIcon() {
         if (iconName && !themePath && host.goodName(iconName)) {
             icon = iconName;
+            usedHelper = false;
         } else {
             if (!icon)
                 icon = iconName || "application-x-executable";
@@ -144,7 +149,8 @@ Item {
         host.helper("icon " + U.q(service) + " " + U.q(path), out => {
             iconBusy = false;
             const r = U.parseJson(out, {});
-            sameIcon = (r.icon && r.icon === icon) ? sameIcon + 1 : 0;
+            // Nothing found counts as unchanged too, so it backs off as well.
+            sameIcon = (!r.icon || r.icon === icon) ? sameIcon + 1 : 0;
             if (r.icon) {
                 icon = r.icon;
                 if (iconName && r.icon === iconName)
@@ -157,11 +163,17 @@ Item {
     }
     property bool usedHelper: false      // icon comes from a pixmap/theme path, not a plain name
 
+    // Many apps have no attention icon at all: ask the helper once, not again on
+    // every icon refresh.
+    property bool attentionAsked: false
     function resolveAttention() {
         if (attentionName && !themePath && host.goodName(attentionName)) {
             attention = attentionName;
             return;
         }
+        if (attentionAsked)
+            return;
+        attentionAsked = true;
         host.helper("attention " + U.q(service) + " " + U.q(path), out => {
             attention = U.parseJson(out, {}).icon || "";
         });
@@ -180,7 +192,9 @@ Item {
     }
 
     onStatusChanged: {
-        if (status === "NeedsAttention" && !attention)
+        if (status !== "NeedsAttention")
+            attentionAsked = false;
+        else if (!attention)
             resolveAttention();
         if (loaded)
             host.itemChanged();
@@ -194,7 +208,7 @@ Item {
         iface: it.sni
 
         function dbusNewIcon() { it.iconSoon(); }
-        function dbusNewAttentionIcon() { it.attention = ""; it.iconSoon(); }
+        function dbusNewAttentionIcon() { it.attention = ""; it.attentionAsked = false; it.iconSoon(); }
         function dbusNewOverlayIcon() {}
         function dbusNewIconThemePath() { it.iconSoon(); }
         function dbusNewStatus(s) { it.status = U.str(s) || "Active"; }

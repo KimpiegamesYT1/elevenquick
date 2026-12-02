@@ -73,6 +73,11 @@ PlasmoidItem {
     function run(cmd, cb) { exec.run(cmd, cb); }
     function sh(args, cb) { exec.run("sh " + U.q(scriptPath) + " " + args, cb); }
     function q(s) { return U.q(s); }
+    // A custom tile's own command goes in the environment: as an argument it
+    // would be on a command line that its own "pgrep -f" / "pkill -f" matches.
+    function shUser(action, cmd, cb) {
+        exec.run("EQS_CMD=" + U.q(cmd) + " exec sh " + U.q(scriptPath) + " " + action, cb);
+    }
 
     // ------------------------------------------------- fallback (script) state
     // Only read for features whose Plasma module could not be loaded.
@@ -266,8 +271,9 @@ PlasmoidItem {
         : volume < 0.34 ? "audio-volume-low" : volume < 0.67 ? "audio-volume-medium" : "audio-volume-high"
 
     // ------------------------------------------------------- USB drives
-    // Checked every few seconds while the popup is open (lsblk is cheap);
-    // nothing runs while it's closed. The eject button only shows with a drive in.
+    // Checked every few seconds while the popup's main page is showing (lsblk is
+    // cheap); nothing runs otherwise. The eject button only shows with a drive in.
+    readonly property bool onMainPage: expanded && page === ""
     property var usbDrives: []
     property bool usbBusy: false
     property string usbMsg: ""
@@ -307,7 +313,7 @@ PlasmoidItem {
         interval: 3000
         repeat: true
         triggeredOnStart: true
-        running: root.expanded
+        running: root.onMainPage
         onTriggered: if (!root.usbBusy) root.refreshUsb()
     }
 
@@ -322,7 +328,7 @@ PlasmoidItem {
                 return;
             customBusy[i] = true;
             const cmd = t.stateCmd;
-            sh("check " + U.q(cmd), out => {
+            shUser("check", cmd, out => {
                 customBusy[i] = false;
                 // Tile list edited meanwhile, or just clicked: ignore this result.
                 const now = customTiles[i];
@@ -341,14 +347,19 @@ PlasmoidItem {
     Timer {
         interval: 3000
         repeat: true
-        running: root.expanded && root.hasStateChecks
+        running: root.onMainPage && root.hasStateChecks
         triggeredOnStart: true
         onTriggered: root.refreshCustom()
     }
 
     // ------------------------------------------------- popup sub-pages
     property string page: ""
-    onExpandedChanged: if (!root.expanded) root.page = ""
+    onExpandedChanged: {
+        if (!root.expanded)
+            root.page = "";
+        else
+            refreshFallback();    // don't show state from up to 30 s ago
+    }
     function openMore(info) {
         if (info.page)
             page = info.page;
@@ -373,11 +384,11 @@ PlasmoidItem {
 
     function setWifi(on) {
         expect("wifi", on);
-        if (nw) nw.setWifi(on); else sh("wifi " + (on ? "on" : "off"));
+        if (nw) nw.setWifi(on); else sh("wifi " + (on ? "on" : "off"), () => refreshFallback());
     }
     function setBluetooth(on) {
         expect("bt", on);
-        if (bt) bt.setOn(on); else sh("bt " + (on ? "on" : "off"));
+        if (bt) bt.setOn(on); else sh("bt " + (on ? "on" : "off"), () => refreshFallback());
     }
     function setAirplane(on) {
         expect("airplane", on);
@@ -385,7 +396,7 @@ PlasmoidItem {
             nw.setAirplane(on);
             if (on && bt) { expect("bt", false); bt.setOn(false); }
         } else {
-            sh("airplane " + (on ? "on" : "off"));
+            sh("airplane " + (on ? "on" : "off"), () => refreshFallback());
         }
     }
     function setNight(on) {
@@ -466,7 +477,7 @@ PlasmoidItem {
         o[i] = !on;
         customState = o;
         customHold[i] = Date.now() + 5000;
-        if (c) sh("run " + U.q(c), () => { customHold[i] = 0; if (t.stateCmd) refreshCustom(); });
+        if (c) shUser("run", c, () => { customHold[i] = 0; if (t.stateCmd) refreshCustom(); });
     }
 
     function toggleTile(key) {

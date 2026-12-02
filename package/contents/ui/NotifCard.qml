@@ -121,69 +121,81 @@ ColumnLayout {
                 lineHeight: 1.1
                 onLinkActivated: link => Qt.openUrlExternally(link)
             }
-            LinkPreview {
+            // This and the two blocks further down are only built when needed: most
+            // notifications have none, and they made the history slow to open.
+            Loader {
                 id: preview
+                readonly property bool ready: !!item && item.ready
                 Layout.fillWidth: true
-                Layout.preferredHeight: implicitHeight
-                visible: !!card.media
-                media: card.media
-                maxHeight: Kirigami.Units.gridUnit * (card.inPopup ? 11 : 8)
-                onReadyChanged: if (ready) card.previewLoaded()
-                onClicked: Qt.openUrlExternally(card.media.link)
+                Layout.preferredHeight: item ? item.implicitHeight : 0
+                active: !!card.media
+                visible: active
+                sourceComponent: LinkPreview {
+                    media: card.media
+                    maxHeight: Kirigami.Units.gridUnit * (card.inPopup ? 11 : 8)
+                    onReadyChanged: if (ready) card.previewLoaded()
+                    onClicked: Qt.openUrlExternally(card.media.link)
+                }
             }
         }
     }
 
     // File transfers and other jobs
-    RowLayout {
+    Loader {
         Layout.fillWidth: true
-        visible: card.jobRunning
-        spacing: Kirigami.Units.smallSpacing
-        PC3.ProgressBar {
-            Layout.fillWidth: true
-            from: 0
-            to: 100
-            value: card.m.percentage || 0
-            indeterminate: !(card.m.percentage > 0)
-        }
-        PC3.Label {
-            visible: card.m.percentage > 0
-            text: i18n("%1%", card.m.percentage)
-            font: Kirigami.Theme.smallFont
-        }
-        IconButton {
-            size: 24
-            visible: !!card.m.suspendable
-            iconName: card.m.jobState === NotificationManager.Notifications.JobStateSuspended ? "media-playback-start" : "media-playback-pause"
-            tip: card.m.jobState === NotificationManager.Notifications.JobStateSuspended ? i18n("Resume") : i18n("Pause")
-            onClicked: card.actionClicked(card.m.jobState === NotificationManager.Notifications.JobStateSuspended ? "__resume" : "__suspend")
-        }
-        IconButton {
-            size: 24
-            visible: !!card.m.killable
-            iconName: "media-playback-stop"
-            tip: i18n("Cancel")
-            onClicked: card.actionClicked("__kill")
+        active: card.jobRunning
+        visible: active
+        sourceComponent: RowLayout {
+            spacing: Kirigami.Units.smallSpacing
+            PC3.ProgressBar {
+                Layout.fillWidth: true
+                from: 0
+                to: 100
+                value: card.m.percentage || 0
+                indeterminate: !(card.m.percentage > 0)
+            }
+            PC3.Label {
+                visible: card.m.percentage > 0
+                text: i18n("%1%", card.m.percentage)
+                font: Kirigami.Theme.smallFont
+            }
+            IconButton {
+                size: 24
+                visible: !!card.m.suspendable
+                iconName: card.m.jobState === NotificationManager.Notifications.JobStateSuspended ? "media-playback-start" : "media-playback-pause"
+                tip: card.m.jobState === NotificationManager.Notifications.JobStateSuspended ? i18n("Resume") : i18n("Pause")
+                onClicked: card.actionClicked(card.m.jobState === NotificationManager.Notifications.JobStateSuspended ? "__resume" : "__suspend")
+            }
+            IconButton {
+                size: 24
+                visible: !!card.m.killable
+                iconName: "media-playback-stop"
+                tip: i18n("Cancel")
+                onClicked: card.actionClicked("__kill")
+            }
         }
     }
 
     // Action buttons: side by side, sharing the width
-    GridLayout {
+    Loader {
         Layout.fillWidth: true
         Layout.topMargin: Kirigami.Units.smallSpacing / 2
-        visible: (card.m.actionLabels || []).length > 0
-        columns: Math.max(1, Math.min(3, (card.m.actionLabels || []).length))
-        columnSpacing: Kirigami.Units.smallSpacing
-        rowSpacing: Kirigami.Units.smallSpacing
-        Repeater {
-            model: card.m.actionLabels || []
-            delegate: PC3.Button {
-                required property string modelData
-                required property int index
-                Layout.fillWidth: true
-                Layout.preferredWidth: 1    // equal columns
-                text: modelData
-                onClicked: card.actionClicked(card.m.actionNames[index])
+        active: (card.m.actionLabels || []).length > 0
+        visible: active
+        sourceComponent: GridLayout {
+            columns: Math.max(1, Math.min(3, (card.m.actionLabels || []).length))
+            columnSpacing: Kirigami.Units.smallSpacing
+            rowSpacing: Kirigami.Units.smallSpacing
+            Repeater {
+                model: card.m.actionLabels || []
+                delegate: PC3.Button {
+                    required property string modelData
+                    required property int index
+                    Layout.fillWidth: true
+                    Layout.preferredWidth: 1    // equal columns
+                    text: modelData
+                    onClicked: card.actionClicked(card.m.actionNames[index])
+                }
             }
         }
     }

@@ -23,6 +23,8 @@ Item {
             return;
         phase = "checking";
         exec.run("sh " + U.q(script) + " check", out => {
+            if (phase !== "checking")
+                return;     // "Update" was clicked meanwhile
             const o = U.parseKv(out);
             current = o.current || current;
             latest = o.latest || "";

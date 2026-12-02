@@ -16,6 +16,7 @@ Rectangle {
     property bool highlighted: false   // connected
     property bool open: false
     property bool busy: false
+    property bool cancellable: false   // shows a stop button (while connecting)
     // Small pill on the right (e.g. "12 ms"), with a coloured dot.
     property string badge: ""
     property string badgeLevel: "none"   // "good", "fair", "bad" or "none"
@@ -28,6 +29,7 @@ Rectangle {
     property Component details: null
 
     signal clicked()
+    signal cancel()
 
     Layout.fillWidth: true
     implicitHeight: col.implicitHeight + Kirigami.Units.smallSpacing * 2
@@ -52,6 +54,13 @@ Rectangle {
         Item {
             Layout.fillWidth: true
             implicitHeight: topRow.implicitHeight
+            MouseArea {
+                id: ma
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: row.clicked()
+            }
             RowLayout {
                 id: topRow
                 anchors { left: parent.left; right: parent.right
@@ -116,13 +125,23 @@ Rectangle {
                     Layout.preferredHeight: Kirigami.Units.iconSizes.small
                     sourceComponent: PC3.BusyIndicator { running: visible }
                 }
-            }
-            MouseArea {
-                id: ma
-                anchors.fill: parent
-                hoverEnabled: true
-                cursorShape: Qt.PointingHandCursor
-                onClicked: row.clicked()
+                Loader {
+                    active: row.cancellable
+                    visible: active
+                    sourceComponent: PC3.ToolButton {
+                        icon.name: "dialog-cancel"
+                        display: PC3.AbstractButton.IconOnly
+                        text: i18n("Cancel")
+                        implicitHeight: Kirigami.Units.gridUnit * 1.6
+                        implicitWidth: implicitHeight
+                        PC3.ToolTip.text: text
+                        PC3.ToolTip.visible: hovered
+                        onClicked: row.cancel()
+                        // Or Return would go on to the row and fold it.
+                        Keys.onReturnPressed: row.cancel()
+                        Keys.onEnterPressed: row.cancel()
+                    }
+                }
             }
         }
 
