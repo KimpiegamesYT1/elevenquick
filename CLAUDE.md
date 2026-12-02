@@ -42,6 +42,8 @@ Changes only show up after reinstalling and restarting plasmashell; stale QML is
 
 `make-release.sh <version>` bumps `package/metadata.json`, zips `package/` into `releases/elevenquick.plasmoid` (excluding `__pycache__`/`*.pyc`), writes `releases/latest.json` with the checksum, commits and pushes. Installed widgets update from those committed files, so `releases/` must stay in the repo. The `Release` GitHub workflow runs the CI checks and publishes the committed `.plasmoid` as a GitHub release when the version in metadata.json changes on `main` (or on manual dispatch).
 
+**Release notes are required.** Before every release, rewrite `releases/notes.md`: a short, to-the-point list in English, written for users, of what is new and what changed since the previous version (`- ` bullets under `## New` / `## Changed` / `## Fixed`, no commit hashes or internal details). It becomes the text of the GitHub release.
+
 ## Fork
 
 This repo is a fork of flesheatingbug/elevenquick (remote `upstream`); `origin` is KimpiegamesYT1/elevenquick. The plasmoid Id stays `com.github.flesheatingbug.elevenquick` so existing installs and their settings carry over. `install.sh`, `code/update.sh` and `Updater.qml` point at the fork; keep them in sync if the repo moves. README art lives in `docs/art/*.svg`.

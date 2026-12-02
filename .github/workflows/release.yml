@@ -45,4 +45,4 @@ jobs:
           V: ${{ steps.v.outputs.version }}
         run: |
           gh release create "v$V" releases/elevenquick.plasmoid \
-            --title "v$V" --target "$GITHUB_SHA" --generate-notes
+            --title "v$V" --target "$GITHUB_SHA" --notes-file releases/notes.md

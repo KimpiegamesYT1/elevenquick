@@ -8,6 +8,11 @@ cd "$(dirname "$0")"
 NEW=$1
 [ -n "$NEW" ] || { echo "Usage: sh make-release.sh <new version, e.g. 1.4.0>"; exit 1; }
 
+# The GitHub release shows these notes, so they must be rewritten each time.
+if git diff --quiet HEAD -- releases/notes.md; then
+    echo "First describe what is new in releases/notes.md."; exit 1
+fi
+
 sed -i "s/\"Version\": *\"[^\"]*\"/\"Version\": \"$NEW\"/" package/metadata.json
 mkdir -p releases
 rm -f releases/elevenquick.plasmoid
