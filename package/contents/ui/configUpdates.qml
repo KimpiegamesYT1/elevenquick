@@ -3,13 +3,14 @@ import QtQuick.Layouts
 import QtQuick.Controls as QQC2
 import org.kde.kirigami as Kirigami
 import org.kde.kcmutils as KCM
+import "shared"
 
 KCM.SimpleKCM {
     id: page
 
     property alias cfg_autoCheckUpdates: autoCheck.checked
 
-    Updater { id: upd }
+    readonly property var upd: Updater
 
     Component.onCompleted: upd.check()
 

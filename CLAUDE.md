@@ -36,7 +36,7 @@ Changes only show up after reinstalling and restarting plasmashell; stale QML is
 
 **Config.** Schema in `config/main.xml`; pages registered in `config/config.qml` (`ui/config*.qml`). Lists/maps (shortcuts, customTiles, trayModes) are stored as JSON strings and read with `U.parseList`/`U.parseMap`. Theme presets in `configAppearance.qml` just fill in the other appearance settings.
 
-**Updates.** `Updater.qml` + `code/update.sh` fetch `releases/latest.json` and `releases/elevenquick.plasmoid` from raw.githubusercontent.com on `main` (no GitHub API), verify the SHA-256 from latest.json, and install with `kpackagetool6`. The installer runs a temp copy of update.sh so it isn't replaced mid-run.
+**Updates.** `ui/shared/Updater.qml` (a singleton, so popup and settings page share its state) + `code/update.sh` fetch `releases/latest.json` and `releases/elevenquick.plasmoid` from raw.githubusercontent.com on `main` (no GitHub API), verify the SHA-256 from latest.json, and install with `kpackagetool6`. The installer runs a temp copy of update.sh so it isn't replaced mid-run.
 
 ## Releasing
 

@@ -5,6 +5,7 @@ import org.kde.plasma.core as PlasmaCore
 import org.kde.kirigami as Kirigami
 import "lib/util.js" as U
 import "backends"
+import "shared"
 
 PlasmoidItem {
     id: root
@@ -66,8 +67,8 @@ PlasmoidItem {
     TrayModel { id: trayModel; qs: root }
     property alias tray: trayModel
 
-    Updater { id: updater; autoCheck: root.cfg.autoCheckUpdates }
-    property alias updater: updater
+    readonly property var updater: Updater
+    Binding { target: Updater; property: "autoCheck"; value: root.cfg.autoCheckUpdates }
 
     // Once after an update: show what changed. The delay lets the panel settle.
     property var whatsNew: null     // {version, notes}

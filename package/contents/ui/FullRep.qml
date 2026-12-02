@@ -163,7 +163,7 @@ Item {
         // Shortcuts (top)
         Loader {
             Layout.fillWidth: true
-            active: full.cfg.shortcutsOnTop && full.qs.shortcuts.length > 0
+            active: full.cfg.showShortcuts && full.cfg.shortcutsOnTop && full.qs.shortcuts.length > 0
             visible: active
             sourceComponent: shortcutGrid
         }
@@ -223,7 +223,7 @@ Item {
         // Shortcuts (bottom)
         Loader {
             Layout.fillWidth: true
-            active: !full.cfg.shortcutsOnTop && full.qs.shortcuts.length > 0
+            active: full.cfg.showShortcuts && !full.cfg.shortcutsOnTop && full.qs.shortcuts.length > 0
             visible: active
             sourceComponent: shortcutGrid
         }

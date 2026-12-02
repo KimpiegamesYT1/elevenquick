@@ -9,6 +9,7 @@ KCM.SimpleKCM {
 
     property string cfg_shortcuts
     property string cfg_customTiles
+    property alias cfg_showShortcuts: showShortcuts.checked
     property alias cfg_shortcutColumns: shortcutColumns.value
     property alias cfg_shortcutsOnTop: shortcutsOnTop.checked
     property alias cfg_closeOnLaunch: closeOnLaunch.checked
@@ -22,7 +23,9 @@ KCM.SimpleKCM {
             wrapMode: Text.WordWrap
             text: i18n("Launcher buttons shown in their own grid. Use 'Add app…' to pick from your installed apps, or 'Add custom command' for anything else (e.g. 'dolphin ~/Documents').")
         }
+        QQC2.CheckBox { id: showShortcuts; text: i18n("Show app shortcuts in the popup") }
         RowLayout {
+            enabled: showShortcuts.checked
             QQC2.Label { text: i18n("Columns:") }
             QQC2.SpinBox { id: shortcutColumns; from: 1; to: 6 }
             QQC2.CheckBox { id: shortcutsOnTop; text: i18n("Show above the toggles") }

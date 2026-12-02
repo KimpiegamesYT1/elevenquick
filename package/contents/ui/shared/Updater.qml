@@ -1,13 +1,16 @@
-// Update check and install, shared by the popup banner and the Updates page.
+// Update check and install. A singleton, so the popup banner and the Updates
+// page show the same state: a check or install in one is seen in the other.
+// No i18n() here: a singleton doesn't get the widget's translation context.
+pragma Singleton
 import QtQuick
-import "lib/util.js" as U
-import "backends"
+import "../lib/util.js" as U
+import "../backends"
 
 Item {
     id: upd
 
     property bool autoCheck: false
-    readonly property string script: U.localPath(Qt.resolvedUrl("../code/update.sh"))
+    readonly property string script: U.localPath(Qt.resolvedUrl("../../code/update.sh"))
 
     property string current: ""
     property string latest: ""
@@ -47,7 +50,7 @@ Item {
                 restartPlasma();     // load the new version straight away
             } else {
                 phase = "error";
-                error = last.replace(/^error=/, "") || i18n("Update failed");
+                error = last.replace(/^error=/, "") || "Update failed";
             }
         });
     }

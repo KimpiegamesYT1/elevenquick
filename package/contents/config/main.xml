@@ -59,6 +59,7 @@
 
     <!-- Shortcuts & custom tiles (JSON) -->
     <entry name="shortcuts" type="String"><default>[{"name":"Files","icon":"system-file-manager","command":"dolphin"},{"name":"Terminal","icon":"utilities-terminal","command":"konsole"},{"name":"System Monitor","icon":"utilities-system-monitor","command":"plasma-systemmonitor"}]</default></entry>
+    <entry name="showShortcuts" type="Bool"><default>true</default></entry>
     <entry name="shortcutColumns" type="Int"><default>3</default></entry>
     <entry name="shortcutsOnTop" type="Bool"><default>true</default></entry>
     <entry name="customTiles" type="String"><default>[]</default></entry>
