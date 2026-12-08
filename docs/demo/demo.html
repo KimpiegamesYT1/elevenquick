@@ -1,0 +1,584 @@
+<!DOCTYPE html>
+<!-- Source of docs/demo.mp4 / docs/demo.gif. Rendered frame by frame with docs/demo/render.py:
+     window.render(t) draws the state at time t (seconds), nothing runs on its own. -->
+<html><head><meta charset="utf-8"><title>Eleven Quick Settings demo</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:1280px;height:720px;overflow:hidden;background:#0b0f1a}
+body{font-family:"Noto Sans",Inter,sans-serif;color:#eef2fa;-webkit-font-smoothing:antialiased}
+:root{--acc:#7cc4fa;--acc-ink:#05202f;--r:16px;--tile:#232a3b;--tile-h:62px;--card:#181e2c;--line:rgba(255,255,255,.08);--muted:#97a3bc}
+#stage{position:absolute;inset:0;overflow:hidden;
+  background:radial-gradient(900px 600px at 82% 18%,rgba(124,92,250,.28),transparent 60%),
+             radial-gradient(800px 600px at 10% 90%,rgba(40,150,220,.22),transparent 60%),
+             linear-gradient(160deg,#141a2e,#0c1020 60%,#160f26)}
+svg{display:block}
+.ic svg,.i svg{width:100%;height:100%}
+
+/* caption column */
+#cap{position:absolute;left:72px;top:92px;width:520px}
+#kicker{font-size:13px;letter-spacing:.22em;font-weight:700;color:var(--acc);text-transform:uppercase}
+#title{font-size:46px;font-weight:800;line-height:1.08;margin-top:14px;letter-spacing:-.01em}
+#sub{font-size:19px;color:#b6c0d6;margin-top:14px;line-height:1.45;max-width:470px}
+#chip{display:inline-block;margin-top:22px;padding:7px 14px;border-radius:999px;background:rgba(255,255,255,.08);font-size:15px;font-weight:700;border:1px solid var(--line)}
+#chapters{position:absolute;left:72px;bottom:86px;display:flex;flex-direction:column;gap:7px}
+#chapters div{font-size:14px;color:#6f7a94;display:flex;align-items:center;gap:10px;font-weight:600}
+#chapters div i{width:18px;height:3px;border-radius:2px;background:#39425a;display:block}
+#chapters div.on{color:#eef2fa}
+#chapters div.on i{background:var(--acc);width:30px}
+#chapters div.done i{background:#5b6782}
+
+/* panel */
+#panel{position:absolute;left:0;right:0;bottom:0;height:44px;background:rgba(10,13,24,.94);border-top:1px solid var(--line);display:flex;align-items:center;padding:0 14px}
+#launcher{width:28px;height:28px;border-radius:8px;background:linear-gradient(135deg,#3daee9,#7c5cfa)}
+.task{width:30px;height:30px;border-radius:8px;margin-left:10px;background:rgba(255,255,255,.07)}
+#tray{margin-left:auto;display:flex;align-items:center;gap:6px}
+.ti{width:30px;height:30px;border-radius:8px;display:flex;align-items:center;justify-content:center}
+.ti>b{width:18px;height:18px;border-radius:5px;display:block}
+#tray-arrow{color:#dfe6f3}
+#compact{display:flex;gap:8px;align-items:center;padding:0 10px;height:34px;border-radius:9px;background:rgba(255,255,255,.07);margin-left:4px}
+#compact .i{width:18px;height:18px;color:#dfe6f3}
+#clock{margin-left:14px;text-align:center;font-size:12px;color:#c8d0e0;line-height:1.25}
+#clock b{font-size:14px;font-weight:600;display:block;color:#eef2fa}
+
+/* overflow box */
+#overflow{position:absolute;bottom:54px;width:184px;padding:12px;border-radius:16px;background:#1b2132;border:1px solid var(--line);box-shadow:0 18px 40px rgba(0,0,0,.5);display:grid;grid-template-columns:repeat(4,1fr);gap:8px;transform-origin:50% 100%}
+#overflow .ti{background:rgba(255,255,255,.05)}
+#drag{position:absolute;z-index:5;width:30px;height:30px;border-radius:8px;display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,.14);box-shadow:0 10px 24px rgba(0,0,0,.55)}
+#drag>b{width:18px;height:18px;border-radius:5px;display:block}
+
+/* popup */
+#popup{position:absolute;right:96px;bottom:56px;width:404px;height:486px;border-radius:22px;background:var(--card);border:1px solid var(--line);box-shadow:0 30px 70px rgba(0,0,0,.55);overflow:hidden;transform-origin:70% 100%}
+.page{position:absolute;inset:0;padding:16px;background:var(--card)}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.tile{height:var(--tile-h);border-radius:var(--r);background:var(--tile);display:flex;align-items:center;padding:0 12px;gap:11px;position:relative;overflow:hidden}
+.tile .ic{width:21px;height:21px;color:#dfe6f3;flex:none}
+.tile .tx{display:flex;flex-direction:column;min-width:0;flex:1}
+.tile .tx b{font-size:14px;font-weight:700;white-space:nowrap}
+.tile .tx span{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tile .chev{width:16px;height:16px;opacity:.6}
+.tile.on{background:var(--acc);color:var(--acc-ink)}
+.tile.on .ic{color:var(--acc-ink)}
+.tile.on .tx span{color:var(--acc-ink);opacity:.75}
+.slider{display:flex;align-items:center;gap:12px;height:38px;padding:0 4px}
+.slider .ic{width:20px;height:20px;color:#dfe6f3}
+.track{flex:1;height:8px;border-radius:4px;background:rgba(255,255,255,.12);position:relative}
+.fill{position:absolute;left:0;top:0;bottom:0;border-radius:4px;background:var(--acc)}
+.knob{position:absolute;top:50%;width:18px;height:18px;margin:-9px 0 0 -9px;border-radius:50%;background:#fff;box-shadow:0 2px 6px rgba(0,0,0,.4)}
+.slider .val{width:32px;text-align:right;font-size:13px;color:#c8d0e0}
+.slider .chev{width:16px;height:16px;opacity:.6}
+.footer{position:absolute;left:16px;right:16px;bottom:12px;height:46px;border-top:1px solid var(--line);display:flex;align-items:center;padding-top:8px}
+.footer .bat{display:flex;align-items:center;gap:8px;font-size:13px;color:#c8d0e0}
+.footer .bat .i{width:22px;height:22px;color:#dfe6f3}
+.footer .btns{margin-left:auto;display:flex;gap:6px}
+.footer .btns .i{width:34px;height:34px;padding:8px;border-radius:10px;color:#dfe6f3}
+#banner{position:absolute;left:12px;right:12px;bottom:12px;height:52px;border-radius:14px;background:#24304a;border:1px solid rgba(124,196,250,.35);display:flex;align-items:center;padding:0 10px 0 14px;gap:10px;font-size:13.5px}
+#banner .i{width:20px;height:20px;color:var(--acc)}
+#banner button{margin-left:auto;border:0;border-radius:10px;background:var(--acc);color:var(--acc-ink);font:700 13px "Noto Sans";padding:8px 16px}
+#bannerbar{position:absolute;left:0;bottom:0;height:3px;background:var(--acc);border-radius:2px}
+#usb{border-radius:var(--r);background:var(--tile);display:flex;align-items:center;padding:0 12px;gap:12px;overflow:hidden;margin-top:8px}
+#usb .ic{width:24px;height:24px;color:#dfe6f3}
+#usb .tx{display:flex;flex-direction:column;flex:1}
+#usb .tx b{font-size:14px}
+#usb .tx span{font-size:12px;color:var(--muted)}
+.btn{border-radius:10px;background:rgba(255,255,255,.1);font-size:13px;font-weight:700;padding:7px 14px;color:#eef2fa;white-space:nowrap}
+.btn.acc{background:var(--acc);color:var(--acc-ink)}
+
+/* sub pages */
+.hdr{display:flex;align-items:center;gap:10px;height:36px;margin-bottom:10px}
+.hdr .i{width:22px;height:22px;color:#dfe6f3}
+.hdr b{font-size:17px;font-weight:800}
+.sw{margin-left:auto;width:42px;height:24px;border-radius:12px;background:var(--acc);position:relative}
+.sw:after{content:"";position:absolute;right:3px;top:3px;width:18px;height:18px;border-radius:50%;background:#fff}
+.scan{height:3px;border-radius:2px;background:rgba(124,196,250,.15);position:relative;overflow:hidden;margin-bottom:10px}
+.scan i{position:absolute;top:0;bottom:0;width:120px;background:linear-gradient(90deg,transparent,var(--acc),transparent)}
+.row{display:flex;align-items:center;gap:12px;height:48px;padding:0 12px;border-radius:13px}
+.row .i{width:20px;height:20px;color:#dfe6f3;flex:none}
+.row .tx{display:flex;flex-direction:column;flex:1;min-width:0}
+.row .tx b{font-size:14px;font-weight:600}
+.row .tx span{font-size:12px;color:var(--muted)}
+.row.sel{background:rgba(124,196,250,.16)}
+.row.sel .tx b{font-weight:800}
+.pill{font-size:11.5px;font-weight:700;padding:3px 9px;border-radius:999px;background:rgba(39,174,96,.2);color:#5fe39a}
+.kv{display:flex;font-size:12px;color:var(--muted);gap:16px;padding:2px 14px 8px 44px}
+.kv b{color:#dfe6f3;font-weight:600;margin-left:4px}
+.sec{display:flex;align-items:center;gap:8px;height:40px;padding:0 6px;border-top:1px solid var(--line);margin-top:6px}
+.sec b{font-size:14px}
+.sec span{font-size:12px;color:var(--muted)}
+.sec .i{margin-left:auto;width:16px;height:16px;color:#dfe6f3}
+.card{border-radius:16px;background:rgba(255,255,255,.055);padding:14px 16px;margin-bottom:10px}
+.lbl{font-size:13px;font-weight:700;color:#c8d0e0;margin:10px 2px 8px}
+.seg{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;position:relative;height:64px}
+.seg .hl{position:absolute;top:0;bottom:0;border-radius:14px}
+.seg div.o{position:relative;border-radius:14px;background:rgba(255,255,255,.055);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;font-size:12px;font-weight:700}
+.seg div.o .i{width:20px;height:20px}
+.seg.small{height:38px}
+.seg.small div.o{flex-direction:row}
+#aiNote{display:flex;align-items:center;gap:8px;font-size:12.5px;color:#ffd0a1;margin-top:10px;padding:8px 12px;border-radius:12px;background:rgba(246,116,0,.13)}
+#aiNote .i{width:18px;height:18px;color:#ffb15c}
+
+/* notifications */
+.toast{position:absolute;right:22px;width:380px;border-radius:18px;background:#1b2132;border:1px solid var(--line);box-shadow:0 20px 50px rgba(0,0,0,.5);padding:14px 16px 16px;overflow:hidden}
+.toast .top{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted)}
+.toast .top .app{width:20px;height:20px;border-radius:6px}
+.toast h4{font-size:15px;margin-top:8px}
+.toast p{font-size:13.5px;color:#c8d0e0;margin-top:3px}
+.toast .bar{position:absolute;left:0;bottom:0;height:3px;background:var(--acc)}
+#gif{margin-top:10px;height:132px;border-radius:12px;overflow:hidden;position:relative;background:#2a1f4a}
+#gif .b{position:absolute;border-radius:50%}
+#gif em{position:absolute;left:8px;bottom:8px;font-style:normal;font-size:11px;font-weight:800;background:rgba(0,0,0,.55);padding:2px 7px;border-radius:6px}
+.code{display:flex;align-items:center;margin-top:10px;gap:12px}
+.code b{font-family:Hack,monospace;font-size:30px;letter-spacing:.08em}
+.code .btn{margin-left:auto}
+
+/* what's new */
+#whatsnew{position:absolute;inset:0;background:rgba(8,10,18,.6);display:flex;align-items:center;justify-content:center}
+#whatsnew .box{width:340px;border-radius:20px;background:#212a3d;border:1px solid var(--line);padding:20px;box-shadow:0 20px 50px rgba(0,0,0,.5)}
+#whatsnew h3{font-size:19px}
+#whatsnew small{font-size:12.5px;color:var(--muted)}
+#whatsnew ul{margin:14px 0 16px 18px;font-size:13px;color:#d4dbea;line-height:1.55}
+#whatsnew .btn{display:inline-block}
+
+/* outro */
+#outro{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+#outro .logo{width:86px;height:86px;border-radius:24px;background:linear-gradient(135deg,#3daee9,#7c5cfa);display:grid;grid-template-columns:1fr 1fr;gap:7px;padding:17px;box-shadow:0 20px 50px rgba(61,174,233,.35)}
+#outro .logo i{border-radius:6px;background:rgba(255,255,255,.9)}
+#outro .logo i:nth-child(2),#outro .logo i:nth-child(3){background:rgba(255,255,255,.45)}
+#outro h1{font-size:48px;font-weight:800;margin-top:24px}
+#outro p{font-size:19px;color:#b6c0d6;margin-top:8px}
+#outro code{margin-top:28px;font-family:Hack,monospace;font-size:15px;padding:14px 20px;border-radius:14px;background:rgba(0,0,0,.4);border:1px solid var(--line);color:#cfe8ff}
+
+/* cursor */
+#cursor{position:absolute;left:0;top:0;width:22px;height:22px;pointer-events:none;filter:drop-shadow(0 2px 3px rgba(0,0,0,.6))}
+#ripple{position:absolute;border-radius:50%;border:2px solid #fff;pointer-events:none}
+</style></head>
+<body><div id="stage">
+
+<div id="cap">
+  <div id="kicker">Eleven Quick Settings</div>
+  <div id="title"></div>
+  <div id="sub"></div>
+  <div id="chip"></div>
+</div>
+<div id="chapters"></div>
+
+<div id="popup">
+  <!-- main page -->
+  <div class="page" id="pg-main">
+    <div class="grid">
+      <div class="tile on" id="tile-wifi"><div class="ic" data-i="wifi"></div><div class="tx"><b>Wi-Fi</b><span>HomeNet</span></div><div class="chev" data-i="chev"></div></div>
+      <div class="tile" id="tile-bt"><div class="ic" data-i="bt"></div><div class="tx"><b>Bluetooth</b><span id="bt-sub">Off</span></div><div class="chev" data-i="chev"></div></div>
+      <div class="tile" id="tile-night"><div class="ic" data-i="moon"></div><div class="tx"><b>Night light</b><span id="night-sub">Off</span></div></div>
+      <div class="tile on" id="tile-dark"><div class="ic" data-i="contrast"></div><div class="tx"><b>Dark mode</b><span>On</span></div></div>
+      <div class="tile" id="tile-power"><div class="ic" data-i="gauge"></div><div class="tx"><b>Power mode</b><span id="pow-sub">Balanced</span></div><div class="chev" data-i="chev"></div></div>
+      <div class="tile" id="tile-mic"><div class="ic" data-i="mic"></div><div class="tx"><b>Microphone</b><span>On</span></div><div class="chev" data-i="chev"></div></div>
+      <div class="tile" id="tile-dnd"><div class="ic" data-i="bell"></div><div class="tx"><b>Do not disturb</b><span>Off</span></div></div>
+      <div class="tile" id="tile-shot"><div class="ic" data-i="shot"></div><div class="tx"><b>Screenshot</b><span>Select region</span></div></div>
+    </div>
+    <div id="usb"><div class="ic" data-i="usb"></div><div class="tx"><b id="usb-t">SanDisk Ultra</b><span id="usb-s">32 GB USB drive</span></div><div class="btn" id="usb-eject">Eject</div></div>
+    <div style="margin-top:10px">
+      <div class="slider" id="sl-bright"><div class="ic" data-i="sun"></div><div class="track"><div class="fill"></div><div class="knob"></div></div><div class="val"></div><div class="chev" style="opacity:0"></div></div>
+      <div class="slider" id="sl-vol"><div class="ic" data-i="vol"></div><div class="track"><div class="fill"></div><div class="knob"></div></div><div class="val"></div><div class="chev" data-i="chev" id="vol-chev"></div></div>
+    </div>
+    <div class="footer" id="footer">
+      <div class="bat"><div class="i" data-i="battery"></div><span id="foot-bat">84% · 6.2 W</span></div>
+      <div class="btns"><div class="i" data-i="bell" id="foot-bell"></div><div class="i" data-i="pencil"></div><div class="i" data-i="gear"></div><div class="i" data-i="power"></div></div>
+    </div>
+    <div id="banner"><div class="i" data-i="download"></div><span id="banner-t">Version 2.9.1 is available</span><button id="banner-b">Update</button><div id="bannerbar"></div></div>
+  </div>
+
+  <!-- wifi page -->
+  <div class="page" id="pg-wifi">
+    <div class="hdr"><div class="i" data-i="back"></div><b>Wi-Fi</b><div class="sw"></div></div>
+    <div class="scan"><i id="scan-i"></i></div>
+    <div class="row sel"><div class="i" data-i="wifi"></div><div class="tx"><b>HomeNet</b><span>Connected · Signal 92%</span></div><span class="pill" id="ping1">12 ms</span></div>
+    <div class="kv"><span>LAN IP<b>192.168.1.42</b></span><span>WAN IP<b>84.24.x.x</b></span></div>
+    <div class="row"><div class="i" data-i="wifi"></div><div class="tx"><b>Bakery-Guest</b><span>Open</span></div></div>
+    <div class="row"><div class="i" data-i="wifi"></div><div class="tx"><b>Ziggo5G-2F1A</b><span>Secured</span></div></div>
+    <div class="row" id="wifi-last"><div class="i" data-i="wifi"></div><div class="tx"><b>eduroam</b><span>Saved</span></div></div>
+    <div class="sec" id="vpn-sec"><b>VPN</b><span id="vpn-count">2 profiles</span><div class="i" data-i="chevdown" id="vpn-chev"></div></div>
+    <div id="vpn-list" style="overflow:hidden">
+      <div class="row" id="vpn-wg"><div class="i" data-i="shield"></div><div class="tx"><b>WireGuard Home</b><span id="wg-sub">WireGuard</span></div><span class="pill" id="ping2">18 ms</span></div>
+      <div class="row"><div class="i" data-i="shield"></div><div class="tx"><b>Work VPN</b><span>OpenVPN</span></div></div>
+    </div>
+  </div>
+
+  <!-- power page -->
+  <div class="page" id="pg-power">
+    <div class="hdr"><div class="i" data-i="back"></div><b>Power &amp; battery</b></div>
+    <div class="card" style="display:flex;align-items:center;gap:14px">
+      <div style="width:34px;height:34px;color:#dfe6f3" class="i" data-i="battery"></div>
+      <div style="flex:1"><div style="font-size:24px;font-weight:800">84%</div><div style="font-size:12px;color:var(--muted)">On battery · 5 h 10 min left</div></div>
+      <div style="text-align:right"><div style="font-size:22px;font-weight:800" id="watts">6.2 W</div><div style="font-size:12px;color:var(--muted)">usage</div></div>
+    </div>
+    <div class="card" style="display:flex;align-items:center;gap:12px;padding:11px 16px">
+      <div style="width:22px;height:22px;color:#5fe39a" class="i" data-i="heart"></div>
+      <div style="flex:1;font-size:13px"><b>Battery health</b><div style="font-size:12px;color:var(--muted)">94% health · 212 charge cycles</div></div>
+    </div>
+    <div class="lbl">Power mode</div>
+    <div class="seg" id="seg-mode"><div class="hl" id="mode-hl"></div>
+      <div class="o" id="m-saver"><div class="i" data-i="leaf"></div>Power saver</div>
+      <div class="o" id="m-bal"><div class="i" data-i="gauge"></div>Balanced</div>
+      <div class="o" id="m-perf"><div class="i" data-i="rocket"></div>Performance</div>
+    </div>
+    <div class="lbl">Automatic switching</div>
+    <div class="seg small" id="seg-auto"><div class="hl" id="auto-hl"></div>
+      <div class="o" id="a-off">Off</div><div class="o" id="a-auto">Auto</div><div class="o" id="a-ai"><div class="i" data-i="spark"></div>AI</div>
+    </div>
+    <div id="aiNote"><div class="i" data-i="game"></div><span>Game detected (<b>cyberpunk2077</b>) · Performance</span></div>
+  </div>
+
+  <!-- sound page -->
+  <div class="page" id="pg-sound">
+    <div class="hdr"><div class="i" data-i="back"></div><b>Sound output</b></div>
+    <div class="row" id="out-spk"><div class="i" data-i="vol"></div><div class="tx"><b>Speakers</b><span>Built-in audio</span></div><div class="i chk" data-i="check"></div></div>
+    <div class="row" id="out-hp"><div class="i" data-i="headphones"></div><div class="tx"><b>WH-1000XM4</b><span>Bluetooth</span></div><div class="i chk" data-i="check"></div></div>
+    <div class="row" id="out-hdmi"><div class="i" data-i="tv"></div><div class="tx"><b>LG TV</b><span>HDMI</span></div></div>
+    <div class="row"><div class="i" data-i="cast"></div><div class="tx"><b>Living room</b><span>AirPlay</span></div></div>
+    <div class="lbl" style="margin-top:16px">Test audio</div>
+    <div style="display:flex;gap:8px">
+      <div class="btn" id="test-l" style="flex:1;text-align:center;padding:11px">◀ Left</div>
+      <div class="btn" id="test-r" style="flex:1;text-align:center;padding:11px">Right ▶</div>
+    </div>
+    <div id="test-note" style="font-size:12.5px;color:var(--muted);margin-top:10px;text-align:center">Testing left…</div>
+  </div>
+
+  <div id="whatsnew"><div class="box">
+    <small>Updated to version 2.9.1</small><h3>What's new</h3>
+    <ul><li>Drag a tray icon over the arrow to open the box</li><li>Tighter quick settings padding</li><li>Automatic power mode with game detection</li></ul>
+    <div class="btn acc" id="wn-ok">Got it</div>
+  </div></div>
+</div>
+
+<!-- notifications -->
+<div class="toast" id="t1">
+  <div class="top"><div class="app" style="background:#5865f2"></div>Discord · now</div>
+  <h4>Sam</h4><p>this is literally us on monday</p>
+  <div id="gif"><div class="b" id="g1"></div><div class="b" id="g2"></div><div class="b" id="g3"></div><em>GIF</em></div>
+  <div class="bar" id="t1bar"></div>
+</div>
+<div class="toast" id="t2">
+  <div class="top"><div class="app" style="background:#34a853"></div>Messages · now</div>
+  <h4>Your verification code</h4>
+  <div class="code"><b>482 913</b><div class="btn acc" id="copy">Copy</div></div>
+  <div class="bar" id="t2bar"></div>
+</div>
+
+<div id="overflow">
+  <div class="ti"><b style="background:#8b5cf6"></b></div><div class="ti"><b style="background:#e5e7eb;border-radius:50%"></b></div><div class="ti"><b style="background:#27ae60"></b></div><div class="ti" id="ov-slot"><b id="ov-new" style="background:#5865f2"></b></div>
+</div>
+<div id="drag"><b style="background:#5865f2"></b></div>
+
+<div id="panel">
+  <div id="launcher"></div><div class="task"></div><div class="task"></div><div class="task"></div>
+  <div id="tray">
+    <div class="ti" id="tray-arrow"><div class="i" style="width:16px;height:16px" data-i="up"></div></div>
+    <div class="ti" id="tray-steam"><b style="background:#1b9cd8;border-radius:50%"></b></div>
+    <div class="ti" id="tray-discord"><b style="background:#5865f2"></b></div>
+    <div class="ti" id="tray-kc"><b style="background:#f39c12"></b></div>
+    <div id="compact"><div class="i" data-i="wifi"></div><div class="i" data-i="vol"></div><div class="i" data-i="battery"></div></div>
+  </div>
+  <div id="clock"><b>16:15</b>08/12/2026</div>
+</div>
+
+<div id="outro"><div class="logo"><i></i><i></i><i></i><i></i></div>
+  <h1>Eleven Quick Settings</h1><p>For KDE Plasma 6.2+ · one line to install</p>
+  <code>curl -fsSL https://raw.githubusercontent.com/KimpiegamesYT1/elevenquick/main/install.sh | sh</code>
+</div>
+
+<div id="ripple"></div>
+<svg id="cursor" viewBox="0 0 24 24"><path d="M3 2 L3 19 L8 14.5 L11.5 22 L14.5 20.6 L11 13.4 L17.5 13 Z" fill="#fff" stroke="#111" stroke-width="1.4" stroke-linejoin="round"/></svg>
+</div>
+
+<script>
+const P = (d, extra = '') => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" ${extra}>${d}</svg>`;
+const ICONS = {
+  wifi: '<path d="M2 9a15 15 0 0 1 20 0"/><path d="M5.5 12.5a10 10 0 0 1 13 0"/><path d="M9 16a5 5 0 0 1 6 0"/><circle cx="12" cy="19.5" r="1" fill="currentColor"/>',
+  bt: '<path d="M7 7l10 10-5 4V3l5 4L7 17"/>',
+  moon: '<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>',
+  contrast: '<circle cx="12" cy="12" r="9"/><path d="M12 3v18a9 9 0 0 0 0-18z" fill="currentColor"/>',
+  gauge: '<path d="M4 17a8 8 0 1 1 16 0"/><path d="M12 17l4-5"/>',
+  mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
+  bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>',
+  shot: '<rect x="3" y="6" width="18" height="13" rx="2"/><circle cx="12" cy="12.5" r="3.5"/><path d="M8 6l1.5-2h5L16 6"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+  vol: '<path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19.5 5.5a9 9 0 0 1 0 13"/>',
+  battery: '<rect x="2.5" y="7" width="17" height="10" rx="2"/><path d="M22 10.5v3"/><rect x="5" y="9.5" width="10" height="5" rx="1" fill="currentColor" stroke="none"/>',
+  pencil: '<path d="M4 20l1-4L16 5l3 3L8 19z"/>',
+  gear: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
+  power: '<path d="M12 3v9"/><path d="M6.5 6.5a8 8 0 1 0 11 0"/>',
+  chev: '<path d="M9 5l7 7-7 7"/>',
+  chevdown: '<path d="M5 9l7 7 7-7"/>',
+  back: '<path d="M15 5l-7 7 7 7"/>',
+  up: '<path d="M5 15l7-7 7 7"/>',
+  shield: '<path d="M12 3l8 3v6c0 5-3.5 8-8 9.5C7.5 20 4 17 4 12V6z"/>',
+  usb: '<path d="M12 2v15"/><circle cx="12" cy="19" r="2.5"/><path d="M12 13l-5-3V7M12 11l5-3V5"/><rect x="5.5" y="5" width="3" height="2.5" fill="currentColor"/><circle cx="17" cy="4.5" r="1.5" fill="currentColor"/>',
+  heart: '<path d="M12 20s-7.5-4.5-7.5-10A4.3 4.3 0 0 1 12 7.3 4.3 4.3 0 0 1 19.5 10c0 5.5-7.5 10-7.5 10z"/>',
+  leaf: '<path d="M5 19C5 9 11 5 20 4c0 9-4 15-13 15z"/><path d="M5 19l8-8"/>',
+  rocket: '<path d="M12 2c3 2.5 4.5 6 3.5 11l-2 3h-3l-2-3C7.5 8 9 4.5 12 2z"/><path d="M9 16l-2.5 3M15 16l2.5 3"/><circle cx="12" cy="9" r="1.5"/>',
+  spark: '<path d="M12 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2z"/>',
+  game: '<rect x="2.5" y="7" width="19" height="11" rx="5"/><path d="M7 11v3M5.5 12.5h3"/><circle cx="16" cy="11.5" r="1" fill="currentColor"/><circle cx="18" cy="13.5" r="1" fill="currentColor"/>',
+  check: '<path d="M5 12.5l4.5 4.5L19 7"/>',
+  headphones: '<path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="3" y="14" width="4" height="7" rx="1.5"/><rect x="17" y="14" width="4" height="7" rx="1.5"/>',
+  tv: '<rect x="2.5" y="4" width="19" height="13" rx="2"/><path d="M8 21h8"/>',
+  cast: '<path d="M4 17.5L12 10l8 7.5z" fill="currentColor"/><path d="M5 14H3V4h18v10h-2"/>',
+  download: '<path d="M12 3v12M7 10l5 5 5-5M4 20h16"/>',
+};
+document.querySelectorAll('[data-i]').forEach(e => e.innerHTML = P(ICONS[e.dataset.i]));
+
+const $ = s => document.querySelector(s);
+const clamp = x => x < 0 ? 0 : x > 1 ? 1 : x;
+const ease = x => { x = clamp(x); return x < .5 ? 4*x*x*x : 1 - Math.pow(-2*x + 2, 3) / 2; };
+const ramp = (t, a, b) => ease((t - a) / (b - a));
+const lerp = (a, b, p) => a + (b - a) * p;
+const pulse = (t, a, b) => clamp((t - a) / .25) * (1 - clamp((t - b) / .25));  // 0→1 at a, 1→0 at b
+const css = (el, o) => Object.assign((typeof el === 'string' ? $(el) : el).style, o);
+
+const PRESETS = {
+  Modern:     {acc: '#7cc4fa', ink: '#05202f', r: '16px', tile: '#232a3b', card: '#181e2c'},
+  Breeze:     {acc: '#3daee9', ink: '#ffffff', r: '6px',  tile: '#2a2e32', card: '#202326'},
+  'Windows 11': {acc: '#4cc2ff', ink: '#002236', r: '8px', tile: '#2d2d2d', card: '#202020'},
+  Minimal:    {acc: '#e8e8ea', ink: '#111111', r: '22px', tile: '#1c1c1e', card: '#111113'},
+};
+function preset(name) {
+  const p = PRESETS[name], s = document.documentElement.style;
+  s.setProperty('--acc', p.acc); s.setProperty('--acc-ink', p.ink); s.setProperty('--r', p.r);
+  s.setProperty('--tile', p.tile); s.setProperty('--card', p.card);
+}
+
+// ---------------------------------------------------------------- scenes
+// cur: cursor keyframes [time, target(selector|[x,y]), click?]
+const SCENES = [
+  {k: 'intro', d: 3.2, ch: null, title: 'Quick settings,<br>the modern way', sub: 'A quick settings panel and full system tray for KDE Plasma 6. Here is everything this fork adds.',
+   cur: [[0, [760, 560]], [.9, '#compact', 1], [2.6, [760, 420]]]},
+  {k: 'tiles', d: 4.4, ch: 'Quick settings', title: 'Quick settings', sub: 'One click switches a tile. Tiles with more to show open their own page. Sliders glide.',
+   cur: [[0, [760, 420]], [.8, '#tile-bt', 1], [1.6, '#tile-night', 1], [2.5, '#sl-bright .knob'], [3.6, '#sl-bright .knob']]},
+  {k: 'wifi', d: 4.8, ch: 'Wi-Fi & VPN', title: 'Wi-Fi &amp; VPN', sub: 'Live ping on your network, LAN and WAN address, and your WireGuard / VPN profiles folded away below.',
+   cur: [[0, '#sl-bright .knob'], [.7, '#tile-wifi', 1], [2.3, '#vpn-sec', 1], [3.3, '#vpn-wg', 1], [4.6, '#vpn-wg']]},
+  {k: 'power', d: 5.2, ch: 'Power & battery', title: 'Power &amp; battery', sub: 'Live watts, battery health, a colour-coded power switch, and an automatic mode that spots games and heavy work.',
+   cur: [[0, '#vpn-wg'], [.3, '#vpn-wg'], [.8, '#tile-power', 1], [1.9, '#m-perf', 1], [3.0, '#a-ai', 1], [5, '#a-ai']]},
+  {k: 'sound', d: 4.4, ch: 'Sound & microphone', title: 'Sound &amp; microphone', sub: 'Pick an output or input right from the popup, AirPlay included, and test your left and right speaker.',
+   cur: [[0, '#a-ai'], [.3, '#a-ai'], [.8, '#vol-chev', 1], [1.8, '#test-l', 1], [2.9, '#out-hp', 1], [4.3, '#out-hp']]},
+  {k: 'notif', d: 4.8, ch: 'Notifications', title: 'Notifications', sub: 'Its own popups with GIF and picture previews, a history page, and two-step codes shown big with a copy button.',
+   cur: [[0, '#out-hp'], [.8, [700, 360]], [2.6, '#copy'], [3.0, '#copy', 1], [4.7, [760, 330]]]},
+  {k: 'usb', d: 3.8, ch: 'USB drives', title: 'USB drives', sub: 'Plug in a stick and a card shows up. Eject it safely with one click.',
+   cur: [[0, [760, 330]], [1.5, '#usb-eject', 1], [3.7, [820, 300]]]},
+  {k: 'tray', d: 4.8, ch: 'System tray', title: 'Your own system tray', sub: 'Drag icons between the panel and the arrow box. Hover the arrow and the box opens, so you can drop the icon straight in.',
+   cur: [[0, [820, 300]], [.9, '#tray-discord'], [1.1, '#tray-discord'], [2.0, '#tray-arrow'], [2.5, '#tray-arrow'], [3.0, '#ov-slot'], [4.7, [900, 420]]]},
+  {k: 'themes', d: 4.6, ch: 'Themes', title: 'Make it yours', sub: 'Theme presets, columns, tile size, roundness, accent colour, app shortcuts and custom tiles that run your own commands.',
+   cur: [[0, [900, 420]], [4.5, [930, 400]]]},
+  {k: 'update', d: 4.8, ch: 'Updates', title: 'Updates itself', sub: 'A banner tells you when a new version is out. Click Update, and see what changed afterwards.',
+   cur: [[0, [930, 400]], [1.3, '#banner-b', 1], [3.6, '#wn-ok'], [3.9, '#wn-ok', 1], [4.7, [800, 300]]]},
+  {k: 'outro', d: 3.6, ch: null, cur: [[0, [800, 300]], [3.6, [1300, 800]]]},
+];
+let acc = 0; SCENES.forEach(s => { s.t0 = acc; acc += s.d; });
+window.DURATION = acc;
+
+const chapters = SCENES.filter(s => s.ch);
+$('#chapters').innerHTML = chapters.map(s => `<div><i></i>${s.ch}</div>`).join('');
+
+function center(sel) {
+  if (Array.isArray(sel)) return sel;
+  const r = $(sel).getBoundingClientRect();
+  return [r.left + r.width / 2, r.top + r.height / 2];
+}
+
+function pageSwitch(sub, p) {  // p: 0 = main page, 1 = sub page
+  ['wifi', 'power', 'sound'].forEach(k => css('#pg-' + k, {transform: 'translateX(110%)'}));
+  css('#pg-main', {transform: `translateX(${-35 * p}%)`, opacity: 1 - p});
+  if (sub) css('#pg-' + sub, {transform: `translateX(${(1 - p) * 104}%)`});
+}
+
+function popupVis(p) {
+  css('#popup', {opacity: p, transform: `translateY(${(1 - p) * 18}px) scale(${.97 + .03 * p})`});
+}
+
+function setSlider(id, v) {
+  css(`${id} .fill`, {width: v + '%'}); css(`${id} .knob`, {left: v + '%'});
+  $(`${id} .val`).textContent = Math.round(v);
+}
+
+function segBlend(hl, a, b, p, colA, colB) {
+  const A = $(a), B = $(b);
+  css(hl, {left: lerp(A.offsetLeft, B.offsetLeft, p) + 'px', width: A.offsetWidth + 'px', background: p < .5 ? colA : colB});
+}
+
+function reset() {
+  preset('Modern');
+  popupVis(1); pageSwitch(null, 0);
+  ['#tile-bt', '#tile-night'].forEach(s => $(s).classList.remove('on'));
+  $('#bt-sub').textContent = 'Off'; $('#night-sub').textContent = 'Off';
+  $('#pow-sub').textContent = 'Balanced'; $('#tile-power').classList.remove('on');
+  setSlider('#sl-bright', 60); setSlider('#sl-vol', 45);
+  css('#usb', {height: '0px', marginTop: '0px', opacity: 0});
+  css('#banner', {transform: 'translateY(90px)'}); css('#bannerbar', {width: '0%'});
+  $('#banner-t').textContent = 'Version 2.9.1 is available'; css('#banner-b', {display: 'block'});
+  css('#whatsnew', {display: 'none'});
+  css('#vpn-list', {height: '0px'}); $('#vpn-chev').style.transform = '';
+  $('#vpn-wg').classList.remove('sel'); $('#wg-sub').textContent = 'WireGuard'; css('#ping2', {display: 'none'});
+  $('#vpn-count').textContent = '2 profiles';
+  css('#aiNote', {opacity: 0});
+  ['#t1', '#t2'].forEach(s => css(s, {opacity: 0, transform: 'translateX(420px)'}));
+  css('#overflow', {opacity: 0, transform: 'scale(.9)'}); css('#ov-new', {opacity: 0});
+  css('#drag', {display: 'none'}); css('#tray-discord', {opacity: 1, width: '30px', marginLeft: '0px'});
+  css('#outro', {opacity: 0}); css('#cap', {opacity: 1}); css('#chapters', {opacity: 1});
+  css('#ripple', {opacity: 0});
+  $('#chip').style.display = 'none';
+  ['#out-spk', '#out-hp'].forEach(s => $(s).classList.remove('sel'));
+  $('#copy').textContent = 'Copy';
+}
+
+const RUN = {
+  intro(t) {
+    popupVis(ramp(t, 1.0, 1.5));
+    css('#chapters', {opacity: ramp(t, 1.6, 2.4)});
+  },
+  tiles(t) {
+    if (t > .85) { $('#tile-bt').classList.add('on'); $('#bt-sub').textContent = t > 1.3 ? 'WH-1000XM4' : 'On'; }
+    if (t > 1.65) { $('#tile-night').classList.add('on'); $('#night-sub').textContent = '4500 K'; }
+    setSlider('#sl-bright', lerp(60, 88, ramp(t, 2.6, 3.5)));
+  },
+  wifi(t) {
+    on('#tile-bt'); on('#tile-night'); setSlider('#sl-bright', 88);
+    pageSwitch('wifi', ramp(t, .8, 1.15));
+    css('#scan-i', {left: ((t * 210) % 520 - 120) + 'px'});
+    $('#ping1').textContent = [12, 11, 14, 12, 13][Math.floor(t * 1.4) % 5] + ' ms';
+    const open = ramp(t, 2.4, 2.75);
+    css('#vpn-list', {height: open * 96 + 'px'}); $('#vpn-chev').style.transform = `rotate(${180 * open}deg)`;
+    if (t > 3.35) { $('#vpn-wg').classList.add('sel'); $('#wg-sub').textContent = t < 4.0 ? 'Connecting…' : 'Connected'; $('#vpn-count').textContent = t < 4.0 ? '2 profiles' : '1 connected'; }
+    if (t > 4.0) { css('#ping2', {display: 'block'}); $('#ping2').textContent = (t > 4.4 ? 17 : 18) + ' ms'; }
+  },
+  power(t) {
+    on('#tile-bt'); on('#tile-night'); setSlider('#sl-bright', 88);
+    const back = 1 - ramp(t, 0, .35);
+    if (back > 0) { pageSwitch('wifi', back); css('#vpn-list', {height: '96px'}); }
+    else pageSwitch('power', ramp(t, .9, 1.25));
+    $('#watts').textContent = (6.2 + Math.sin(t * 3.1) * .4 + (t > 2 ? 4.1 * ramp(t, 2, 2.6) : 0)).toFixed(1) + ' W';
+    segBlend('#mode-hl', '#m-bal', '#m-perf', ramp(t, 1.95, 2.35), 'rgba(124,196,250,.35)', '#f67400');
+    $('#m-perf').style.color = t > 2.15 ? '#1d0b00' : '';
+    segBlend('#auto-hl', '#a-off', '#a-ai', ramp(t, 3.05, 3.45), 'rgba(255,255,255,.14)', 'var(--acc)');
+    $('#a-ai').style.color = t > 3.25 ? 'var(--acc-ink)' : '';
+    css('#aiNote', {opacity: ramp(t, 3.7, 4.1)});
+    if (t > 2.15) { $('#pow-sub').textContent = 'Performance'; }
+  },
+  sound(t) {
+    on('#tile-bt'); on('#tile-night'); setSlider('#sl-bright', 88);
+    $('#pow-sub').textContent = 'Performance';
+    const back = 1 - ramp(t, 0, .35);
+    if (back > 0) { pageSwitch('power', back); segBlend('#mode-hl', '#m-perf', '#m-perf', 1, '', '#f67400'); }
+    else pageSwitch('sound', ramp(t, .9, 1.25));
+    $(t > 2.95 ? '#out-hp' : '#out-spk').classList.add('sel');
+    document.querySelectorAll('#pg-sound .chk').forEach(c => c.style.opacity = 0);
+    $(t > 2.95 ? '#out-hp .chk' : '#out-spk .chk').style.opacity = 1;
+    const testing = t > 1.85 && t < 2.9;
+    css('#test-l', {background: testing ? 'var(--acc)' : '', color: testing ? 'var(--acc-ink)' : '', transform: `scale(${testing ? 1 + .03 * Math.sin(t * 18) : 1})`});
+    css('#test-note', {opacity: testing ? 1 : 0});
+    setSlider('#sl-vol', 45);
+  },
+  notif(t) {
+    popupVis(1 - ramp(t, 0, .35));
+    pageSwitch('sound', 1);
+    const t1 = ramp(t, .4, .8), t2 = ramp(t, 1.7, 2.1);
+    css('#t1', {opacity: t1, transform: `translateX(${(1 - t1) * 420}px)`, bottom: (56 + 218 * t2 + 0) + 'px'});
+    css('#t2', {opacity: t2, transform: `translateX(${(1 - t2) * 420}px)`, bottom: '56px'});
+    css('#t1bar', {width: (100 - clamp((t - .8) / 6) * 100) + '%'});
+    css('#t2bar', {width: (100 - clamp((t - 2.1) / 6) * 100) + '%'});
+    // GIF: bouncing blobs
+    const g = [['#g1', '#ff6fb1', 60, 1.0], ['#g2', '#ffd166', 46, 1.4], ['#g3', '#5ee0c9', 54, .8]];
+    g.forEach(([id, c, s, sp], i) => css(id, {background: c, width: s + 'px', height: s + 'px',
+      left: (60 + i * 95 + Math.sin(t * 4 * sp + i) * 30) + 'px', top: (40 + Math.cos(t * 5 * sp + i * 2) * 30) + 'px', opacity: .9}));
+    if (t > 3.05) $('#copy').textContent = 'Copied';
+    const out = ramp(t, 4.3, 4.8);
+    if (out > 0) ['#t1', '#t2'].forEach(s => css(s, {opacity: 1 - out}));
+  },
+  usb(t) {
+    on('#tile-bt'); on('#tile-night'); setSlider('#sl-bright', 88);
+    $('#pow-sub').textContent = 'Performance';
+    popupVis(ramp(t, 0, .4));
+    const grow = ramp(t, .5, .9) * (1 - ramp(t, 2.9, 3.3));
+    css('#usb', {height: grow * 58 + 'px', marginTop: grow * 8 + 'px', opacity: grow});
+    css('#popup', {height: 486 + grow * 66 + 'px'});
+    const ej = t > 1.55;
+    $('#usb-eject').textContent = ej ? 'Ejecting…' : 'Eject';
+    $('#usb-s').textContent = ej && t > 2.4 ? 'Safe to remove' : '32 GB USB drive';
+  },
+  tray(t) {
+    popupVis(1 - ramp(t, 0, .35));
+    const drag = t > 1.1 && t < 3.05;
+    const box = ramp(t, 2.2, 2.45) * (1 - ramp(t, 3.9, 4.25));
+    const a = $('#tray-arrow').getBoundingClientRect();
+    css('#overflow', {opacity: box, transform: `scale(${.9 + .1 * box})`, left: (a.left + a.width / 2 - 92) + 'px'});
+    css('#ov-new', {opacity: t > 3.05 ? 1 : 0});
+    const gone = ramp(t, 1.2, 1.5);
+    css('#tray-discord', {opacity: 1 - gone, width: 30 * (1 - ramp(t, 3.1, 3.4)) + 'px', marginLeft: -6 * ramp(t, 3.1, 3.4) + 'px'});
+    if (drag) css('#drag', {display: 'flex'});
+  },
+  themes(t) {
+    on('#tile-bt'); on('#tile-night'); setSlider('#sl-bright', 88);
+    $('#pow-sub').textContent = 'Performance';
+    css('#tray-discord', {display: 'none'});
+    popupVis(ramp(t, 0, .4));
+    const names = Object.keys(PRESETS), i = Math.min(3, Math.floor(t / 1.15));
+    preset(names[i]);
+    $('#chip').style.display = 'inline-block'; $('#chip').textContent = 'Preset: ' + names[i];
+  },
+  update(t) {
+    on('#tile-bt'); on('#tile-night'); setSlider('#sl-bright', 88);
+    $('#pow-sub').textContent = 'Performance'; css('#tray-discord', {display: 'none'});
+    css('#banner', {transform: `translateY(${(1 - ramp(t, .3, .7)) * 90}px)`});
+    if (t > 1.35) { $('#banner-t').textContent = t < 2.3 ? 'Updating to 2.9.1…' : 'Updated, restarting Plasma…'; css('#banner-b', {display: 'none'}); css('#bannerbar', {width: ramp(t, 1.35, 2.3) * 100 + '%'}); }
+    const wn = ramp(t, 2.6, 2.9) * (1 - ramp(t, 4.0, 4.3));
+    if (t > 2.6 && t < 4.3) { css('#whatsnew', {display: 'flex', opacity: wn}); css('#banner', {transform: 'translateY(90px)'}); }
+    if (t > 4.0) css('#banner', {transform: 'translateY(90px)'});
+  },
+  outro(t) {
+    preset('Modern'); css('#tray-discord', {display: 'none'});
+    popupVis(1 - ramp(t, 0, .35));
+    css('#cap', {opacity: 1 - ramp(t, 0, .35)}); css('#chapters', {opacity: 1 - ramp(t, 0, .35)});
+    css('#outro', {opacity: ramp(t, .35, .9), transform: `translateY(${(1 - ramp(t, .35, .9)) * 14}px)`});
+  },
+};
+function on(s) { $(s).classList.add('on'); }
+
+window.render = function (T) {
+  T = Math.max(0, Math.min(T, DURATION - 1e-6));
+  const si = SCENES.findIndex(s => T < s.t0 + s.d), s = SCENES[si], t = T - s.t0;
+  reset();
+  if (si > 0) { $('#bt-sub').textContent = 'WH-1000XM4'; $('#night-sub').textContent = '4500 K'; }
+  $('#tray-discord').style.display = '';
+  if (si > SCENES.findIndex(x => x.k === 'tray')) css('#tray-discord', {display: 'none'});
+  RUN[s.k](t);
+
+  // caption: fade between scenes
+  if (s.title) {
+    const inP = si === 0 ? ramp(t, .1, .7) : ramp(t, 0, .45), outP = s.k === 'update' ? 0 : ramp(t, s.d - .35, s.d);
+    $('#title').innerHTML = s.title; $('#sub').textContent = s.sub;
+    $('#kicker').textContent = si === 0 ? 'Eleven Quick Settings · KDE Plasma 6' : 'Eleven Quick Settings';
+    css('#title', {opacity: inP * (1 - outP), transform: `translateY(${(1 - inP) * 12}px)`});
+    css('#sub', {opacity: inP * (1 - outP), transform: `translateY(${(1 - inP) * 16}px)`});
+  }
+  const ci = chapters.indexOf(s);
+  [...$('#chapters').children].forEach((d, i) => { d.className = i === ci ? 'on' : (ci > i || (ci < 0 && si > 1) ? 'done' : ''); });
+
+  // cursor
+  const kf = s.cur; let k = 0;
+  while (k < kf.length - 1 && t >= kf[k + 1][0]) k++;
+  let x, y;
+  if (k === kf.length - 1) [x, y] = center(kf[k][1]);
+  else {
+    const [a, b] = [kf[k], kf[k + 1]], p = ease((t - a[0]) / (b[0] - a[0]));
+    const A = center(a[1]), B = center(b[1]);
+    x = lerp(A[0], B[0], p); y = lerp(A[1], B[1], p);
+  }
+  css('#cursor', {transform: `translate(${x - 3}px,${y - 2}px)`});
+  for (const f of kf) if (f[2]) {
+    const dt = t - f[0];
+    if (dt >= 0 && dt < .45) {
+      const [cx, cy] = center(f[1]), r = 8 + dt * 70;
+      css('#ripple', {opacity: .8 * (1 - dt / .45), left: cx - r + 'px', top: cy - r + 'px', width: 2 * r + 'px', height: 2 * r + 'px'});
+    }
+  }
+  if (s.k === 'tray' && $('#drag').style.display === 'flex') css('#drag', {left: x - 15 + 'px', top: y - 15 + 'px'});
+};
+render(0);
+</script>
+</body></html>
