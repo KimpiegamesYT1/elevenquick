@@ -92,11 +92,17 @@ Item {
                 opacity: arrowDrop.containsDrag ? 0.3 : overflow.visible && !overflow.warming ? 0.14 : arrowMa.containsMouse ? 0.08 : 0
                 Behavior on opacity { NumberAnimation { duration: Kirigami.Units.shortDuration } }
             }
-            // Drop a pinned icon on the arrow to put it back in the box.
+            // Drop a pinned icon on the arrow to put it back in the box; dragging
+            // over it opens the box, so the icon can also be dropped in there.
             DropArea {
                 id: arrowDrop
                 anchors.fill: parent
                 keys: [compact.tray.dragMime]
+                onEntered: {
+                    overflow.warmed = true;
+                    overflow.endWarmup();
+                    overflow.visible = true;
+                }
                 onDropped: drop => {
                     compact.tray.unpin(drop.getDataAsString(compact.tray.dragMime));
                     drop.accept(Qt.MoveAction);
@@ -138,8 +144,8 @@ Item {
             id: qsBtn
             hoverEnabled: true
             acceptedButtons: Qt.LeftButton | Qt.MiddleButton
-            implicitWidth: compact.vertical ? compact.thickness : qsGrid.implicitWidth + Kirigami.Units.smallSpacing * 4
-            implicitHeight: compact.vertical ? qsGrid.implicitHeight + Kirigami.Units.smallSpacing * 4 : compact.thickness
+            implicitWidth: compact.vertical ? compact.thickness : qsGrid.implicitWidth + Kirigami.Units.smallSpacing * 3
+            implicitHeight: compact.vertical ? qsGrid.implicitHeight + Kirigami.Units.smallSpacing * 3 : compact.thickness
             property bool wasExpanded: false
 
             onPressed: wasExpanded = compact.qs.expanded
