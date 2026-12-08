@@ -152,6 +152,28 @@ ColumnLayout {
         onChosen: key => pg.qs.setProfile(key)
     }
 
+    // ---- Automatic switching: off, auto (charger) or AI (also games, load)
+    readonly property var autoKeys: ["off", "auto", "ai"]
+    PC3.Label {
+        visible: autoSeg.visible
+        Layout.topMargin: pg.sectionGap - pg.spacing
+        text: i18n("Automatic switching")
+        font.weight: Font.DemiBold
+    }
+    Segmented {
+        id: autoSeg
+        visible: seg.opts.length > 1
+        Layout.fillWidth: true
+        qs: pg.qs
+        // "Auto" only means something with a battery; AI also helps desktops (games, load).
+        optsKey: pg.qs.hasBattery ? "off,auto,ai" : "off,ai"
+        current: pg.autoKeys[pg.qs.autoMode] || "off"
+        colorOf: k => k === "ai" ? "#a66bff" : k === "auto" ? pg.qs.accent : "#8b96a3"
+        iconOf: k => k === "ai" ? "tools-wizard" : k === "auto" ? "view-refresh" : "process-stop"
+        nameOf: k => k === "ai" ? i18n("AI") : k === "auto" ? i18n("Auto") : i18n("Off")
+        onChosen: key => pg.qs.setAutoMode(pg.autoKeys.indexOf(key))
+    }
+
     // ---- Battery health ------------------------------------------------
     readonly property bool hasHealth: !!bat && qs.hasBattery && bat.energyDesign > 0
     readonly property real healthPct: !bat ? 0 : bat.health > 0 ? bat.health

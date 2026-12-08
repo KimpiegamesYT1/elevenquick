@@ -91,6 +91,11 @@ state() {
                     esac
                     break
                 fi
+            done
+            # Charger present (also when full and not charging)
+            for p in /sys/class/power_supply/*; do
+                [ "$(cat "$p/type" 2>/dev/null)" = Mains ] || continue
+                [ "$(cat "$p/online" 2>/dev/null)" = 1 ] && { echo ac=1; break; }
             done ;;
         audio)
             if has wpctl; then
@@ -133,6 +138,26 @@ wifiinfo() {
         | sed -n 's/^\*:\([0-9]*\).*/\1/p' | head -n1)"
 }
 
+# AI power mode: is a game running, and how busy is the CPU?
+# $1 = extra process patterns from the settings (extended regex, may be empty).
+# Prints game=0/1 and load=<1-minute load per CPU core>.
+activity() {
+    # Steam (reaper SteamLaunch), Lutris, gamescope, and Windows games under
+    # Wine/Proton (Heroic, Bottles, ...): any .exe that isn't Wine's own plumbing.
+    pat='SteamLaunch AppId=[0-9]|lutris-wrapper|(^|/)gamescope( |$)|\.exe( |$)'
+    [ -n "$1" ] && pat="$pat|$1"
+    skip='(wineserver|services|explorer|winedevice|plugplay|svchost|rpcss|conhost|start|wineboot|winemenubuilder|rundll32|tabtip|steamwebhelper|EpicGamesLauncher|EpicWebHelper|crashpad_handler|UnityCrashHandler(32|64)?)\.exe'
+    # Snapshot first, so the greps below don't see themselves.
+    procs=$(ps -eo args= 2>/dev/null)
+    game=0
+    printf '%s\n' "$procs" | grep -Ei -- "$pat" | grep -Eiv -- "$skip" | grep -v "eqs\.sh" | grep -q . && game=1
+    # Feral GameMode, when a game asked for it
+    [ $game = 0 ] && has gamemoded && gamemoded -s 2>/dev/null | grep -q 'is active' && game=1
+    echo "game=$game"
+    read -r l1 _ < /proc/loadavg
+    awk -v l="$l1" -v n="$(nproc 2>/dev/null || echo 1)" 'BEGIN { printf "load=%.2f\n", l / n }'
+}
+
 case "$1" in
     vpnip)
         vpnip "$2" ;;
@@ -143,6 +168,8 @@ case "$1" in
         echo "wan=$(curl -fsS -m 5 https://1.1.1.1/cdn-cgi/trace 2>/dev/null | sed -n 's/^ip=//p')" ;;
     state)
         state "$2" "$3" ;;
+    activity)
+        activity "$2" ;;
     wifi)
         nmcli radio wifi "$2" ;;
     bt)

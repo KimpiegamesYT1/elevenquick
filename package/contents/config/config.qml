@@ -23,6 +23,11 @@ ConfigModel {
         source: "configNotifications.qml"
     }
     ConfigCategory {
+        name: i18n("Power")
+        icon: Qt.resolvedUrl("../icons/config-power.svg")
+        source: "configPower.qml"
+    }
+    ConfigCategory {
         name: i18n("Shortcuts & Custom")
         icon: Qt.resolvedUrl("../icons/config-shortcuts.svg")
         source: "configCustom.qml"

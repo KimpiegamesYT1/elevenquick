@@ -268,6 +268,63 @@ PlasmoidItem {
         });
     }
 
+    // Automatic power mode (cfg.autoProfileMode): 0 off, 1 auto, 2 AI.
+    // Auto: one profile on the charger, another on battery (optionally only
+    // below a battery level). AI adds: performance while a game runs or the
+    // CPU is busy on the charger, power saver when the battery runs low.
+    // It only acts when the target changes, so a mode picked by hand stays
+    // until the next change (unplugging, a game starting, ...).
+    readonly property int autoMode: cfg.autoProfileMode
+    readonly property bool pluggedIn: !hasBattery || (bat ? bat.pluggedIn : (st.ac === "1" || charging))
+    readonly property bool autoOnBattery: !pluggedIn && (cfg.autoProfileBelow >= 100 || batteryPercent < cfg.autoProfileBelow)
+    property bool gameRunning: false
+    property bool heavyLoad: false
+    readonly property string autoTarget: {
+        if (profiles.length < 2 || autoMode === 0 || (autoMode === 1 && !hasBattery))
+            return "";
+        let p = autoOnBattery ? cfg.autoProfileBattery : cfg.autoProfileAc;
+        if (autoMode === 2) {
+            const low = !pluggedIn && cfg.smartLowBattery > 0 && batteryPercent <= cfg.smartLowBattery;
+            if (low)
+                p = "power-saver";
+            else if (cfg.smartGames && gameRunning)
+                p = pluggedIn || cfg.smartGamesOnBattery ? "performance" : cfg.autoProfileAc;
+            else if (cfg.smartLoad && pluggedIn && heavyLoad)
+                p = "performance";
+        }
+        return profiles.indexOf(p) >= 0 ? p : "balanced";
+    }
+    // Short delay: rides out the backends settling at login and a flaky plug contact.
+    onAutoTargetChanged: autoApply.restart()
+    Timer {
+        id: autoApply
+        interval: 2500
+        onTriggered: if (root.autoTarget && root.autoTarget !== root.realProfile) root.setProfile(root.autoTarget)
+    }
+    function setAutoMode(m) {
+        cfg.autoProfileMode = m;
+        if (m !== 2) { gameRunning = false; heavyLoad = false; }
+        if (m !== 0) autoApply.restart();
+    }
+    // AI: look for games and CPU load every few seconds.
+    // Extra game names from the settings become a case-insensitive regex.
+    readonly property string gamePattern: String(cfg.smartGameNames).split(",")
+        .map(s => s.trim()).filter(s => s)
+        .map(s => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")
+    Timer {
+        interval: 8000
+        repeat: true
+        triggeredOnStart: true
+        running: root.autoMode === 2 && root.profiles.length > 1 && (root.cfg.smartGames || root.cfg.smartLoad)
+        onTriggered: root.sh("activity " + U.q(root.gamePattern), out => {
+            const kv = U.parseKv(out);
+            root.gameRunning = kv.game === "1";
+            const load = Number(kv.load) || 0;
+            // Hysteresis, so a build hovering around the limit doesn't flip-flop.
+            root.heavyLoad = root.heavyLoad ? load > 0.45 : load > 0.75;
+        })
+    }
+
     readonly property bool brightHw: bright ? bright.available : st.brighthw === "1"
     property real pendingBright: -1
     readonly property real brightness: pendingBright >= 0 ? pendingBright
