@@ -11,6 +11,15 @@ Item {
     readonly property bool muted: sink ? sink.muted : false
     readonly property bool micMuted: source ? source.muted : false
 
+    // The same "volume changed" click the Plasma volume applet plays,
+    // honouring the global "Audio feedback" setting.
+    VolumeFeedback { id: feedback }
+    GlobalConfig { id: paConfig }
+    function playFeedback() {
+        if (sink && feedback.valid && paConfig.audioFeedback && !sink.muted)
+            feedback.play(sink.index);
+    }
+
     function setVolume(f) {
         if (!sink) return;
         sink.volume = Math.round(Math.max(0, Math.min(1, f)) * PulseAudio.NormalVolume);

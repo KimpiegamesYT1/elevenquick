@@ -208,6 +208,10 @@ case "$1" in
         wpctl set-volume @DEFAULT_AUDIO_SINK@ "$2%"
         # Turning it up also unmutes, as it does through the audio module.
         if [ "$2" -gt 0 ]; then wpctl set-mute @DEFAULT_AUDIO_SINK@ 0; fi ;;
+    volfeedback)
+        if command -v canberra-gtk-play >/dev/null 2>&1; then
+            canberra-gtk-play -i audio-volume-change -d elevenquick >/dev/null 2>&1
+        fi ;;
     mute)
         wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle ;;
     micmute)

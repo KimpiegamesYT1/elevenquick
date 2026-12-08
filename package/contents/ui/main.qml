@@ -540,8 +540,19 @@ PlasmoidItem {
     // Keep showing the value we set until the system has caught up.
     Timer { id: brightRelease; interval: 600; onTriggered: root.pendingBright = -1 }
 
+    // Play KDE's volume click while the user drags, at most once per interval.
+    Timer {
+        id: volFeedbackTimer
+        interval: 120
+        onTriggered: {
+            if (root.pa) root.pa.playFeedback();
+            else if (!root.muted && root.volume > 0) root.sh("volfeedback");
+        }
+    }
+
     function setVolume(f) {
         f = Math.max(0, Math.min(1, f));
+        if (!volFeedbackTimer.running) volFeedbackTimer.start();
         if (pa) { pa.setVolume(f); return; }
         pendingVol = f;
         if (!volTimer.running) volTimer.start();

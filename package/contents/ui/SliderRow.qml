@@ -43,9 +43,15 @@ RowLayout {
         implicitWidth: 200
         implicitHeight: 28
 
-        Binding on value { when: !sl.pressed; value: row.value }
+        // Follow the system value, except while the user holds the knob and for a moment
+        // after letting go, so a backend that hasn't caught up yet can't pull it back.
+        // RestoreNone: grabbing must not reset the knob to the value from before the binding.
+        readonly property bool holding: sl.pressed || settle.running
+        onPressedChanged: if (!pressed) settle.restart()
+        Timer { id: settle; interval: 700 }
+        Binding on value { when: !sl.holding; value: row.value; restoreMode: Binding.RestoreNone }
         // Glide to values set from elsewhere (media keys, other apps); follow the finger 1:1.
-        Behavior on value { enabled: !sl.pressed; NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+        Behavior on value { enabled: !sl.holding; NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
         onMoved: row.userMoved(Math.max(row.minimum, sl.value))
 
         readonly property bool breezeKnob: row.qs.breeze
