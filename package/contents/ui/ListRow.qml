@@ -21,6 +21,13 @@ Rectangle {
     property string badge: ""
     property string badgeLevel: "none"   // "good", "fair", "bad" or "none"
     property bool badgeDot: true         // false: a plain label, not a status
+    // Small icon-only pill before the badge (e.g. WPA3). Tips show under a pill on hover.
+    property string pillIcon: ""
+    property string pillTip: ""
+    // A neutral text pill before the icon pill (e.g. "Wi-Fi 6").
+    property string tag: ""
+    property string tagTip: ""
+    property string badgeTip: ""
     readonly property color badgeColor: badgeLevel === "good" ? Kirigami.Theme.positiveTextColor
                                       : badgeLevel === "fair" ? Kirigami.Theme.neutralTextColor
                                       : badgeLevel === "bad" ? Kirigami.Theme.negativeTextColor
@@ -29,8 +36,21 @@ Rectangle {
     // Optional block under the status line, shown whether or not the row is open.
     property Component details: null
 
+    // Every pill on a row has the same height: small text plus a little padding.
+    FontMetrics { id: pillFont; font: Kirigami.Theme.smallFont }
+    readonly property int pillHeight: Math.ceil(pillFont.height) + 8
+
+    // A short explanation under a pill while the mouse is on it.
+    component PillTip: PC3.ToolTip {
+        y: parent ? parent.height + Kirigami.Units.smallSpacing : 0
+        x: parent ? Math.round((parent.width - width) / 2) : 0
+        delay: Kirigami.Units.toolTipDelay
+    }
+
     signal clicked()
     signal cancel()
+    // Right-click (or the Menu key); x/y in the row's coordinates.
+    signal contextMenu(real x, real y)
 
     Layout.fillWidth: true
     implicitHeight: col.implicitHeight + Kirigami.Units.smallSpacing * 2
@@ -43,6 +63,7 @@ Rectangle {
     Keys.onReturnPressed: row.clicked()
     Keys.onEnterPressed: row.clicked()
     Keys.onSpacePressed: row.clicked()
+    Keys.onMenuPressed: row.contextMenu(Kirigami.Units.gridUnit, row.height / 2)
     Accessible.role: Accessible.Button
     Accessible.name: title
     Accessible.description: subtitle
@@ -60,7 +81,15 @@ Rectangle {
                 anchors.fill: parent
                 hoverEnabled: true
                 cursorShape: Qt.PointingHandCursor
-                onClicked: row.clicked()
+                acceptedButtons: Qt.LeftButton | Qt.RightButton
+                onClicked: mouse => {
+                    if (mouse.button === Qt.RightButton) {
+                        const p = ma.mapToItem(row, mouse.x, mouse.y);
+                        row.contextMenu(p.x, p.y);
+                    } else {
+                        row.clicked();
+                    }
+                }
             }
             RowLayout {
                 id: topRow
@@ -92,14 +121,56 @@ Rectangle {
                         elide: Text.ElideRight
                     }
                 }
-                // Badge and spinner are only built when a row needs them.
+                // Pills, badge and spinner are only built when a row needs them.
+                Loader {
+                    active: row.tag !== ""
+                    visible: active
+                    sourceComponent: Rectangle {
+                        implicitWidth: tagLabel.implicitWidth + 20
+                        implicitHeight: row.pillHeight
+                        radius: height / 2
+                        color: Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g, Kirigami.Theme.textColor.b, 0.1)
+                        PC3.Label {
+                            id: tagLabel
+                            anchors.centerIn: parent
+                            text: row.tag
+                            font: Kirigami.Theme.smallFont
+                        }
+                        HoverHandler { id: tagHover }
+                        PillTip { text: row.tagTip; visible: tagHover.hovered && text !== "" }
+                    }
+                }
+                Loader {
+                    active: row.pillIcon !== ""
+                    visible: active
+                    sourceComponent: Rectangle {
+                        readonly property color tint: Kirigami.Theme.positiveTextColor
+                        implicitWidth: implicitHeight
+                        implicitHeight: row.pillHeight
+                        radius: height / 2
+                        color: Qt.rgba(tint.r, tint.g, tint.b, 0.15)
+                        Kirigami.Icon {
+                            anchors.centerIn: parent
+                            // Same margin on every side (an even difference), and no
+                            // snapping to a standard icon size, which drew it off-centre.
+                            width: row.pillHeight - 2 * Math.round(row.pillHeight * 0.19)
+                            height: width
+                            roundToIconSize: false
+                            source: row.pillIcon
+                            isMask: true
+                            color: parent.tint
+                        }
+                        HoverHandler { id: pillHover }
+                        PillTip { text: row.pillTip; visible: pillHover.hovered && text !== "" }
+                    }
+                }
                 Loader {
                     active: row.badge !== ""
                     visible: active
                     sourceComponent: Rectangle {
                         // Width from the widest likely text, so it doesn't wobble; content centred.
                         implicitWidth: Math.max(7 + 5 + badgeMetrics.advanceWidth, badgeRow.implicitWidth) + 20
-                        implicitHeight: badgeRow.implicitHeight + 6
+                        implicitHeight: row.pillHeight
                         radius: height / 2
                         color: Qt.rgba(row.badgeColor.r, row.badgeColor.g, row.badgeColor.b, 0.15)
                         Behavior on color { ColorAnimation { duration: Kirigami.Units.longDuration } }
@@ -119,6 +190,8 @@ Rectangle {
                                 TextMetrics { id: badgeMetrics; font: Kirigami.Theme.smallFont; text: "888 ms" }
                             }
                         }
+                        HoverHandler { id: badgeHover }
+                        PillTip { text: row.badgeTip; visible: badgeHover.hovered && text !== "" }
                     }
                 }
                 Loader {

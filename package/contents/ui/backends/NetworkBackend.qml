@@ -186,9 +186,32 @@ Item {
         handler.requestScan();
     }
 
-    function isOpen(securityType) {
-        return securityType === PlasmaNM.Enums.NoneSecurity || securityType === PlasmaNM.Enums.OWE;
+    // known: a saved profile. Plasma reports a saved profile without any
+    // security settings (an open network) as UnknownSecurity.
+    function isOpen(securityType, known) {
+        return securityType === PlasmaNM.Enums.NoneSecurity || securityType === PlasmaNM.Enums.OWE
+               || (!!known && securityType === PlasmaNM.Enums.UnknownSecurity);
     }
+
+    // Outdated, crackable security: "WEP", "WPA", "TKIP" or "" if fine (open counts
+    // as fine). scanned: what the last scan says about this SSID ("WPA"/"TKIP"/"").
+    // A saved profile reports what it was set up with, which for WPA/WPA2 often
+    // doesn't say which version, so for those only the scan counts.
+    function weakness(securityType, known, scanned) {
+        if ([PlasmaNM.Enums.StaticWep, PlasmaNM.Enums.DynamicWep, PlasmaNM.Enums.Leap].indexOf(securityType) >= 0)
+            return "WEP";
+        if (isOpen(securityType, known) || isWpa3(securityType))
+            return "";
+        if (scanned)
+            return scanned;
+        if (!known && (securityType === PlasmaNM.Enums.WpaPsk || securityType === PlasmaNM.Enums.WpaEap))
+            return "WPA";
+        return "";
+    }
+    function isWpa3(securityType) {
+        return securityType === PlasmaNM.Enums.SAE || securityType === PlasmaNM.Enums.Wpa3SuiteB192;
+    }
+    function isOwe(securityType) { return securityType === PlasmaNM.Enums.OWE; }
 
     // WPA/WPA2 refuses passwords under 8 characters without saying so.
     function minPassword(securityType) {

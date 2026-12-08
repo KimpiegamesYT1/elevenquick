@@ -6,6 +6,7 @@ import QtQuick.Layouts
 import org.kde.plasma.plasmoid
 import org.kde.kirigami as Kirigami
 import org.kde.plasma.components as PC3
+import org.kde.plasma.extras as PlasmaExtras
 import "backends"
 
 ColumnLayout {
@@ -21,6 +22,121 @@ ColumnLayout {
     property string pwText: ""
     property int shownCount: 0
 
+    // ---- Right-click menu on a network row: connect/disconnect and forget
+    // without having to connect or open the row first.
+    // ---- "Are you sure?" before joining a network with a red label.
+    property var riskRow: null
+    property string riskPw: ""
+    function confirmRisk(r, pw) {
+        riskRow = r;
+        riskPw = pw || "";
+        riskDlg.open();
+    }
+    PC3.Popup {
+        id: riskDlg
+        modal: true
+        focus: true
+        width: Math.min(pg.width - Kirigami.Units.gridUnit * 2, Kirigami.Units.gridUnit * 20)
+        x: Math.round((pg.width - width) / 2)
+        y: Math.round((pg.height - height) / 3)
+        padding: Kirigami.Units.largeSpacing
+        onClosed: { pg.riskRow = null; pg.riskPw = ""; }
+        contentItem: ColumnLayout {
+            spacing: Kirigami.Units.largeSpacing
+            RowLayout {
+                spacing: Kirigami.Units.largeSpacing
+                Kirigami.Icon {
+                    source: "dialog-warning"
+                    Layout.preferredWidth: Kirigami.Units.iconSizes.medium
+                    Layout.preferredHeight: Kirigami.Units.iconSizes.medium
+                    Layout.alignment: Qt.AlignTop
+                }
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: Kirigami.Units.smallSpacing
+                    Kirigami.Heading {
+                        Layout.fillWidth: true
+                        level: 4
+                        wrapMode: Text.Wrap
+                        text: pg.riskRow ? i18n("Connect to %1?", pg.riskRow.ssid) : ""
+                    }
+                    PC3.Label {
+                        Layout.fillWidth: true
+                        wrapMode: Text.Wrap
+                        opacity: 0.85
+                        text: !pg.riskRow ? ""
+                            : (pg.riskRow.badgeTip + ". ")
+                              + (pg.riskRow.twin ? i18n("Others may be able to see what you send. Only continue if you trust this network.")
+                                                 : i18n("Others nearby may be able to read your traffic."))
+                    }
+                }
+            }
+            RowLayout {
+                Layout.alignment: Qt.AlignRight
+                PC3.Button {
+                    text: i18n("Cancel")
+                    icon.name: "dialog-cancel"
+                    focus: true
+                    onClicked: riskDlg.close()
+                }
+                PC3.Button {
+                    text: i18n("Connect anyway")
+                    icon.name: "network-connect"
+                    onClicked: {
+                        const r = pg.riskRow, pw = pg.riskPw;
+                        riskDlg.close();
+                        if (r) r.connectNow(pw, true);
+                    }
+                }
+            }
+        }
+    }
+
+    property var menuRow: null
+    function openMenu(r, x, y) {
+        menuRow = r;
+        netMenu.visualParent = r;
+        netMenu.open(x, y);
+    }
+    PlasmaExtras.Menu {
+        id: netMenu
+        PlasmaExtras.MenuItem {
+            readonly property var r: pg.menuRow
+            text: !r ? "" : r.connecting ? i18n("Cancel") : r.active ? i18n("Disconnect") : i18n("Connect")
+            icon: !r ? "" : r.active || r.connecting ? "network-disconnect" : "network-connect"
+            onClicked: {
+                if (!r) return;
+                if (r.connecting) { pg.nw.stop(r.net); return; }
+                if (r.active) { pg.nw.disconnectFrom(r.net); return; }
+                // Needs a password first: open the row with the password box.
+                if (r.secure && !r.known && !pg.nw.isEnterprise(r.securityType)) {
+                    pg.nw.lastError = "";
+                    pg.pwText = "";
+                    pg.selected = r.uniqueName;
+                    pg.askPw = r.uniqueName;
+                    return;
+                }
+                r.connectNow("");
+            }
+        }
+        PlasmaExtras.MenuItem {
+            visible: !!pg.menuRow && pg.menuRow.known
+            text: i18n("Forget this network")
+            icon: "edit-delete"
+            onClicked: {
+                const r = pg.menuRow;
+                if (!r) return;
+                if (pg.selected === r.uniqueName) pg.selected = "";
+                pg.nw.forget(r.net);
+            }
+        }
+        PlasmaExtras.MenuItem {
+            text: i18n("Network settings…")
+            icon: "configure"
+            onClicked: pg.qs.openSettings("kcm_networkmanagement")
+        }
+    }
+
     spacing: Kirigami.Units.smallSpacing
 
     function recount() { countTimer.restart(); }
@@ -29,13 +145,52 @@ ColumnLayout {
         interval: 30
         onTriggered: {
             let n = 0;
+            const sec = {};
             for (let i = 0; i < rows.count; i++) {
                 const r = rows.itemAt(i);
                 if (r && r.wanted) n++;
+                // Every secured name, also saved profiles out of range and
+                // hidden duplicates: an open network using one is suspicious.
+                if (r && r.ssid && r.type === pg.nw.wirelessType && r.secure)
+                    sec[r.ssid] = true;
             }
             pg.shownCount = n;
+            if (JSON.stringify(sec) !== JSON.stringify(pg.secureSsids))
+                pg.secureSsids = sec;
+            if (!secTimer.running) secTimer.start();
         }
     }
+
+    // ---- Security details the network model doesn't give (WPA1 on saved
+    // networks, TKIP-only): read from the last scan, at most every few seconds.
+    property var secureSsids: ({})
+    property var scanWeak: ({})        // ssid -> "WPA" / "TKIP"
+    property var scanGen: ({})         // ssid -> 6 / 7 (Wi-Fi generation)
+    // iw writes non-ASCII bytes as \xNN.
+    function unescapeSsid(s) {
+        if (s.indexOf("\\x") < 0) return s;
+        try { return decodeURIComponent(s.replace(/%/g, "%25").replace(/\\x([0-9a-fA-F]{2})/g, "%$1")); }
+        catch (e) { return s; }
+    }
+    Timer { id: secTimer; interval: 3000; onTriggered: pg.readSecurity() }
+    function readSecurity() {
+        if (!on) return;
+        sh("wifisec", out => {
+            const m = {}, gen = {};
+            out.split("\n").forEach(l => {
+                const t = l.indexOf("\t");
+                if (t <= 0) return;
+                const k = l.slice(0, t), name = l.slice(t + 1);
+                if (k[0] === "G") gen[pg.unescapeSsid(name)] = parseInt(k.slice(1));
+                else m[name] = k;
+            });
+            if (JSON.stringify(m) !== JSON.stringify(pg.scanWeak))
+                pg.scanWeak = m;
+            if (JSON.stringify(gen) !== JSON.stringify(pg.scanGen))
+                pg.scanGen = gen;
+        });
+    }
+    Component.onCompleted: readSecurity()
 
     // NetworkManager rate-limits scans (and Plasma skips a scan that came
     // too soon after the last one), so "scanning" can stay false or flip
@@ -162,7 +317,22 @@ ColumnLayout {
                     readonly property bool active: connState === pg.nw.activated
                     readonly property bool connecting: connState === pg.nw.activating
                     readonly property bool known: itemType === pg.nw.savedItem
-                    readonly property bool secure: !pg.nw.isOpen(securityType)
+                    readonly property bool secure: !pg.nw.isOpen(securityType, known)
+                    readonly property string weak: pg.nw.weakness(securityType, known, pg.scanWeak[ssid] || "")
+                    // Open, never used here, but the same name is also a secured network:
+                    // a classic fake hotspot.
+                    readonly property bool twin: !secure && !known && !pg.nw.isOwe(securityType) && !!pg.secureSsids[ssid]
+                    onSecureChanged: pg.recount()
+                    // Pills: only interesting for the network you're on.
+                    readonly property int gen: pg.scanGen[ssid] || 0
+                    tag: active && gen >= 6 ? "Wi-Fi " + gen : ""
+                    tagTip: gen >= 7 ? i18n("Wi-Fi 7: newest standard, fastest and lowest delay")
+                          : i18n("Wi-Fi 6: modern standard, faster and better on busy networks")
+                    readonly property string secPill: !active ? "" : pg.nw.isWpa3(securityType) ? "wpa3"
+                                                    : pg.nw.isOwe(securityType) ? "owe" : ""
+                    pillIcon: secPill ? Qt.resolvedUrl("../icons/sec-" + secPill + ".svg") : ""
+                    pillTip: secPill === "wpa3" ? i18n("WPA3: the strongest Wi-Fi security")
+                           : secPill === "owe" ? i18n("Open network, but your connection is still encrypted") : ""
                     readonly property string bars: strength > 80 ? "100" : strength > 60 ? "80" : strength > 40 ? "60" : strength > 20 ? "40" : "20"
                     readonly property var net: ({ itemType: model.ItemType, connectionPath: model.ConnectionPath || "",
                                                   devicePath: model.DevicePath || "", specificPath: model.SpecificPath || "",
@@ -175,8 +345,13 @@ ColumnLayout {
                     icon: "network-wireless-" + bars + (secure ? "-locked" : "")
                     title: ssid
                     highlighted: active
-                    badge: active ? netPing.text : ""
-                    badgeLevel: netPing.level
+                    badge: active ? netPing.text : twin ? i18n("Suspicious") : weak
+                    badgeLevel: active ? netPing.level : "bad"
+                    badgeTip: active ? i18n("Delay to the internet (ping)")
+                            : twin ? i18n("Open network with the name of a secured one: may be a fake hotspot")
+                            : weak === "WEP" ? i18n("WEP: outdated, can be cracked in minutes")
+                            : weak === "TKIP" ? i18n("TKIP: outdated encryption, easy to attack")
+                            : weak === "WPA" ? i18n("WPA (first version): outdated, easy to attack") : ""
 
                     readonly property string device: wanted && active ? model.DeviceName || "" : ""
                     onDeviceChanged: devTimer.start()
@@ -206,15 +381,27 @@ ColumnLayout {
                     busy: connecting || connState === pg.nw.deactivating
                     cancellable: connecting
                     onCancel: pg.nw.stop(net)
-                    subtitle: connState === pg.nw.activating ? i18n("Connecting…")
+                    subtitle: (connState === pg.nw.activating ? i18n("Connecting…")
                             : connState === pg.nw.deactivating ? i18n("Disconnecting…")
                             : active ? i18n("Connected")
                             : known ? i18n("Saved")
-                            : secure ? i18n("Secured") : i18n("Open")
+                            : twin ? i18n("Open copy of a secured network")
+                            : weak ? "" : secure ? i18n("Secured")
+                            : pg.nw.isOwe(securityType) ? i18n("Open, encrypted") : i18n("Open"))
+                            + (!weak ? "" : (known || active || connState === pg.nw.activating
+                                             || connState === pg.nw.deactivating ? "  ·  " : "")
+                                            + i18nc("%1 is WEP or WPA", "Outdated security (%1)", weak))
 
-                    function connectNow(pw) {
+                    // confirmed: the user said "connect anyway" to the warning.
+                    function connectNow(pw, confirmed) {
                         if (!known && pg.nw.isEnterprise(securityType)) {
                             pg.qs.openSettings("kcm_networkmanagement");
+                            return;
+                        }
+                        // A red label on a network you haven't used yet: ask first.
+                        // Saved networks don't ask, you chose those before.
+                        if (!confirmed && !known && !active && (twin || weak)) {
+                            pg.confirmRisk(row, pw);
                             return;
                         }
                         pg.nw.connectTo(net, pw);
@@ -222,6 +409,8 @@ ColumnLayout {
                         pg.askPw = "";
                         pg.selected = "";
                     }
+
+                    onContextMenu: (x, y) => pg.openMenu(row, x, y)
 
                     onClicked: {
                         pg.nw.lastError = "";
@@ -264,7 +453,7 @@ ColumnLayout {
                             }
                             Item { visible: !pw.visible; Layout.fillWidth: true }
                             PC3.ToolButton {
-                                visible: row.known && !row.active
+                                visible: row.known
                                 icon.name: "edit-delete"
                                 PC3.ToolTip.text: i18n("Forget this network")
                                 PC3.ToolTip.visible: hovered

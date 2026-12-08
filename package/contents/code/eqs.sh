@@ -138,6 +138,32 @@ wifiinfo() {
         | sed -n 's/^\*:\([0-9]*\).*/\1/p' | head -n1)"
 }
 
+# Wi-Fi networks whose every access point offers only outdated security:
+# prints "<WPA|TKIP><TAB><ssid>" lines. Uses the last scan, never rescans.
+wifisec() {
+    nmcli -t -f SSID,WPA-FLAGS,RSN-FLAGS device wifi list --rescan no 2>/dev/null | awk '
+        { gsub(/\\:/, "\001"); n = split($0, f, ":"); if (n < 3) next
+          s = f[1]; gsub(/\001/, ":", s); if (s == "") next
+          w = ""
+          if (f[3] != "(none)" && f[3] != "") {
+              if (f[3] ~ /pair_tkip/ && f[3] !~ /pair_(ccmp|gcmp)/) w = "TKIP"
+          } else if (f[2] != "(none)" && f[2] != "") w = "WPA"
+          if (!(s in weak)) weak[s] = w
+          else if (w == "") weak[s] = "" }
+        END { for (s in weak) if (weak[s] != "") printf "%s\t%s\n", weak[s], s }'
+    # Wi-Fi generation per SSID (best access point): "G6"/"G7". iw reads the
+    # kernel's cached scan, no root needed. SSIDs keep iw's \xNN escapes.
+    command -v iw >/dev/null 2>&1 || return 0
+    for dev in $(iw dev 2>/dev/null | awk '$1 == "Interface" { print $2 }'); do
+        iw dev "$dev" scan dump 2>/dev/null
+    done | awk '
+        function done_bss() { if (s != "" && g > best[s]) best[s] = g }
+        /^BSS / { done_bss(); s = ""; g = 0; next }
+        /^\tSSID: / { s = substr($0, 8); next }
+        /^\t(HE|EHT) capabilities:/ { v = ($0 ~ /EHT/) ? 7 : 6; if (v > g) g = v }
+        END { done_bss(); for (s in best) if (best[s] >= 6) printf "G%d\t%s\n", best[s], s }'
+}
+
 # AI power mode: is a game running, and how busy is the CPU?
 # $1 = extra process patterns from the settings (extended regex, may be empty).
 # Prints game=0/1 and load=<1-minute load per CPU core>.
@@ -163,6 +189,8 @@ case "$1" in
         vpnip "$2" ;;
     wifiinfo)
         wifiinfo "$2" ;;
+    wifisec)
+        wifisec ;;
     wanip)
         # Our public address, as Cloudflare sees it.
         echo "wan=$(curl -fsS -m 5 https://1.1.1.1/cdn-cgi/trace 2>/dev/null | sed -n 's/^ip=//p')" ;;
