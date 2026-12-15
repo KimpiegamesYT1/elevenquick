@@ -347,6 +347,9 @@ ColumnLayout {
                     highlighted: active
                     badge: active ? netPing.text : twin ? i18n("Suspicious") : weak
                     badgeLevel: active ? netPing.level : "bad"
+                    actionIcon: active ? Qt.resolvedUrl("../icons/speedtest.svg") : ""
+                    actionTip: i18n("Speedtest")
+                    onActionClicked: pg.qs.page = "speedtest"
                     badgeTip: active ? i18n("Delay to the internet (ping)")
                             : twin ? i18n("Open network with the name of a secured one: may be a fake hotspot")
                             : weak === "WEP" ? i18n("WEP: outdated, can be cracked in minutes")

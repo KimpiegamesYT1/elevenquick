@@ -24,6 +24,9 @@ Rectangle {
     // Small icon-only pill before the badge (e.g. WPA3). Tips show under a pill on hover.
     property string pillIcon: ""
     property string pillTip: ""
+    // Clickable icon-only pill on the right of the badge (e.g. speed test).
+    property string actionIcon: ""
+    property string actionTip: ""
     // A neutral text pill before the icon pill (e.g. "Wi-Fi 6").
     property string tag: ""
     property string tagTip: ""
@@ -49,6 +52,7 @@ Rectangle {
 
     signal clicked()
     signal cancel()
+    signal actionClicked()
     // Right-click (or the Menu key); x/y in the row's coordinates.
     signal contextMenu(real x, real y)
 
@@ -192,6 +196,40 @@ Rectangle {
                         }
                         HoverHandler { id: badgeHover }
                         PillTip { text: row.badgeTip; visible: badgeHover.hovered && text !== "" }
+                    }
+                }
+                Loader {
+                    active: row.actionIcon !== ""
+                    visible: active
+                    sourceComponent: Rectangle {
+                        readonly property color tint: row.qs.accent
+                        implicitWidth: implicitHeight
+                        implicitHeight: row.pillHeight
+                        radius: height / 2
+                        color: actionMa.pressed ? Qt.rgba(tint.r, tint.g, tint.b, 0.35)
+                             : actionMa.containsMouse ? Qt.rgba(tint.r, tint.g, tint.b, 0.25)
+                             : Qt.rgba(tint.r, tint.g, tint.b, 0.15)
+                        Behavior on color { ColorAnimation { duration: Kirigami.Units.shortDuration } }
+                        scale: actionMa.pressed ? 0.92 : actionMa.containsMouse ? 1.08 : 1
+                        Behavior on scale { NumberAnimation { duration: Kirigami.Units.shortDuration; easing.type: Easing.OutCubic } }
+                        Kirigami.Icon {
+                            anchors.centerIn: parent
+                            width: row.pillHeight - 2 * Math.round(row.pillHeight * 0.19)
+                            height: width
+                            roundToIconSize: false
+                            source: row.actionIcon
+                            isMask: true
+                            color: parent.tint
+                        }
+                        MouseArea {
+                            id: actionMa
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: row.actionClicked()
+                        }
+                        HoverHandler { id: actionHover }
+                        PillTip { text: row.actionTip; visible: actionHover.hovered && text !== "" }
                     }
                 }
                 Loader {

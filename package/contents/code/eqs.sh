@@ -189,6 +189,13 @@ case "$1" in
         vpnip "$2" ;;
     wifiinfo)
         wifiinfo "$2" ;;
+    speedtest)
+        # Public speed test; $2 is the live-progress file (optional).
+        if has python3; then
+            exec python3 "$(dirname "$0")/speedtest.py" "$2"
+        else
+            printf 'ok=0\nerror=nopython\n'
+        fi ;;
     wifisec)
         wifisec ;;
     wanip)
