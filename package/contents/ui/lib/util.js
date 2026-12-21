@@ -116,7 +116,9 @@ function pageImage(html) {
 // digits that aren't a time, date or amount; with several, the nearest wins.
 function findCode(text) {
     const s = String(text || "").replace(/<[^>]*>/g, " ").replace(/&nbsp;/g, " ")
-                                .replace(/https?:\/\/\S+/gi, " ").replace(/\d+([.,:\/]\d+)+/g, " ");
+                                .replace(/https?:\/\/\S+/gi, " ").replace(/\d+([.,:\/]\d+)+/g, " ")
+                                // Other kinds of "code": postcode, discount code, ...
+                                .replace(/\b(post(al)?|zip|uni|bar|kortings?|actie|promo|discount|coupon)[- ]?codes?\b/gi, " ");
     const words = /code|verifi|verify|one[- ]?time|eenmalig|authenti|\botp\b|\bpin\b|\b[2m]fa\b/gi;
     const keys = [];
     let m;
@@ -128,6 +130,9 @@ function findCode(text) {
         // "your code is 123456" is the usual order: before the word counts less.
         keys.forEach(k => {
             const d = m.index >= k[1] ? m.index - k[1] : (k[0] - digits.lastIndex) * 2 + 1;
+            // Further away, 2026 is a year rather than a code.
+            if (/^(19|20)\d\d$/.test(m[1]) && !(m.index >= k[1] && d <= 5))
+                return;
             if (d < bestDist) {
                 bestDist = d;
                 best = m[1].replace(/[ -]/, "");

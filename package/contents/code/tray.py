@@ -26,6 +26,7 @@ import re
 import struct
 import subprocess
 import sys
+import time
 import zlib
 
 SNI = "org.kde.StatusNotifierItem"
@@ -142,8 +143,12 @@ def in_system_theme(name):
                 _names = json.load(f)
         except Exception:
             _names = {}
-    if name in _names:
-        return _names[name]
+    # True, or the time of a failed search: the icon may get installed later.
+    known = _names.get(name)
+    if known is True:
+        return True
+    if known and time.time() - known < 86400:
+        return False
     home = os.path.expanduser("~")
     dirs = [os.path.join(home, ".local/share/icons"), os.path.join(home, ".icons"),
             "/usr/share/pixmaps", "/var/lib/flatpak/exports/share/icons",
@@ -159,7 +164,7 @@ def in_system_theme(name):
                 or glob.glob(os.path.join(d, "*", "*", "*", "*", n + ".*"))):
             found = True
             break
-    _names[name] = found
+    _names[name] = found or time.time()
     try:
         os.makedirs(CACHE, exist_ok=True)
         tmp = NAMES_CACHE + ".tmp%d" % os.getpid()

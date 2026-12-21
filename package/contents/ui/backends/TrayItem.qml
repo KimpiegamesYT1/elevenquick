@@ -252,7 +252,8 @@ Item {
     }
 
     function cleanLabel(s) {
-        return String(s).replace(/__/g, "\0").replace(/_/g, "").replace(/\0/g, "_");
+        // "_" marks the shortcut letter here, "&" does in the menu it ends up in.
+        return String(s).replace(/__/g, "\0").replace(/_/g, "").replace(/\0/g, "_").replace(/&/g, "&&");
     }
 
     function convert(node) {

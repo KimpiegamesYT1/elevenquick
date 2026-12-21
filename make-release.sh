@@ -6,7 +6,10 @@
 set -e
 cd "$(dirname "$0")"
 NEW=$1
-[ -n "$NEW" ] || { echo "Usage: sh make-release.sh <new version, e.g. 1.4.0>"; exit 1; }
+# Only plain x.y.z: installed widgets can't compare anything else ("v1.4.0").
+echo "$NEW" | grep -Eqx '[0-9]+\.[0-9]+\.[0-9]+' || { echo "Usage: sh make-release.sh <new version, e.g. 1.4.0>"; exit 1; }
+# Installed widgets only read main.
+[ "$(git branch --show-current)" = main ] || { echo "Releases are made from the main branch."; exit 1; }
 
 # The GitHub release shows these notes, so they must be rewritten each time.
 if git diff --quiet HEAD -- releases/notes.md; then

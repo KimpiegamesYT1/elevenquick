@@ -121,7 +121,16 @@ Item {
         path: "/StatusNotifierWatcher"
         iface: tray.watcherSvc
         function dbusStatusNotifierItemRegistered() { syncTimer.restart(); }
-        function dbusStatusNotifierItemUnregistered() { syncTimer.restart(); }
+        // Gone at once, so an app that restarts quickly gets a fresh icon
+        // instead of the one from its previous run.
+        function dbusStatusNotifierItemUnregistered(s) {
+            const gone = U.str(s);
+            for (let i = entries.count - 1; i >= 0; i--) {
+                if (entries.get(i).entry === gone)
+                    entries.remove(i);
+            }
+            syncTimer.restart();
+        }
     }
     DBus.DBusServiceWatcher {
         busType: DBus.BusType.Session

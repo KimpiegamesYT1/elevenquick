@@ -23,7 +23,13 @@ dprop() {
 # Whole USB storage drives (not their partitions), e.g. /dev/sda.
 usb_disks() {
     # Size 0 is a card reader with no card in it.
-    lsblk -dnbrpo PATH,TRAN,TYPE,SIZE 2>/dev/null | awk '$2 == "usb" && $3 == "disk" && $4 > 0 {print $1}'
+    lsblk -dnbrpo PATH,TRAN,TYPE,SIZE 2>/dev/null | awk '$2 == "usb" && $3 == "disk" && $4 > 0 {print $1}' |
+    while read -r d; do
+        # The system itself can run from USB: never offer to eject that drive.
+        # (Raw output writes the newline between two mount points as \x0a.)
+        lsblk -nrpo MOUNTPOINTS "$d" 2>/dev/null | sed 's/\\x0a/\n/g' \
+            | grep -Eq '^(/|/(boot|home|usr|var|nix|cdrom)(/.*)?|/run/(live|archiso|initramfs|miso)(/.*)?|\[SWAP\])$' || echo "$d"
+    done
 }
 
 # Fallback state. $1 = space-separated sections to read, $2 = dark scheme name.
@@ -82,16 +88,17 @@ state() {
                 echo brighthw=0
             fi ;;
         bat)
-            for p in /sys/class/power_supply/BAT*; do
-                if [ -r "$p/capacity" ]; then
-                    echo "bat=$(cat "$p/capacity")"
-                    case "$(cat "$p/status" 2>/dev/null)" in
-                        Charging|Full) echo charging=1 ;;
-                        *) echo charging=0 ;;
-                    esac
-                    break
-                fi
+            # Not every laptop calls it BAT0, and some have two: take the average.
+            n=0; sum=0; charging=0
+            for p in /sys/class/power_supply/*; do
+                [ "$(cat "$p/type" 2>/dev/null)" = Battery ] || continue
+                [ "$(cat "$p/scope" 2>/dev/null)" = Device ] && continue    # mouse, controller
+                c=$(cat "$p/capacity" 2>/dev/null)
+                [ -n "$c" ] || continue
+                n=$((n + 1)); sum=$((sum + c))
+                [ "$(cat "$p/status" 2>/dev/null)" = Charging ] && charging=1
             done
+            if [ $n -gt 0 ]; then echo "bat=$((sum / n))"; echo "charging=$charging"; fi
             # Charger present (also when full and not charging)
             for p in /sys/class/power_supply/*; do
                 [ "$(cat "$p/type" 2>/dev/null)" = Mains ] || continue
@@ -131,7 +138,15 @@ vpnip() {
     done
 }
 
-# LAN address and frequency (MHz) of the connected Wi-Fi interface $1.
+# Interfaces with a default route, the preferred one first: "route=<name>" lines.
+routes() {
+    { ip -4 route show default; ip -6 route show default; } 2>/dev/null | awk '
+        { dev = ""; m = 0
+          for (i = 1; i < NF; i++) { if ($i == "dev") dev = $(i + 1); if ($i == "metric") m = $(i + 1) }
+          if (dev != "") print m, dev }' | sort -s -n -k1,1 | awk '!seen[$2]++ { print "route=" $2 }'
+}
+
+# LAN address and, for Wi-Fi, frequency (MHz) of the connected interface $1.
 wifiinfo() {
     echo "lan=$(nmcli -g IP4.ADDRESS device show "$1" 2>/dev/null | cut -d/ -f1 | cut -d' ' -f1 | head -n1)"
     echo "freq=$(nmcli -t -f IN-USE,FREQ device wifi list ifname "$1" --rescan no 2>/dev/null \
@@ -166,8 +181,18 @@ wifisec() {
 
 # AI power mode: is a game running, and how busy is the CPU?
 # $1 = extra process patterns from the settings (extended regex, may be empty).
+# $2 = 0 skips looking for games, which means listing every process.
 # Prints game=0/1 and load=<1-minute load per CPU core>.
 activity() {
+    game=0
+    [ "$2" = 0 ] || find_game "$1"
+    echo "game=$game"
+    read -r l1 _ < /proc/loadavg
+    awk -v l="$l1" -v n="$(nproc 2>/dev/null || echo 1)" 'BEGIN { printf "load=%.2f\n", l / n }'
+}
+
+# Sets game=1 when one is running; $1 as for activity.
+find_game() {
     # Steam (reaper SteamLaunch), Lutris, gamescope, and Windows games under
     # Wine/Proton (Heroic, Bottles, ...): any .exe that isn't Wine's own plumbing.
     pat='SteamLaunch AppId=[0-9]|lutris-wrapper|(^|/)gamescope( |$)|\.exe( |$)'
@@ -175,13 +200,9 @@ activity() {
     skip='(wineserver|services|explorer|winedevice|plugplay|svchost|rpcss|conhost|start|wineboot|winemenubuilder|rundll32|tabtip|steamwebhelper|EpicGamesLauncher|EpicWebHelper|crashpad_handler|UnityCrashHandler(32|64)?)\.exe'
     # Snapshot first, so the greps below don't see themselves.
     procs=$(ps -eo args= 2>/dev/null)
-    game=0
     printf '%s\n' "$procs" | grep -Ei -- "$pat" | grep -Eiv -- "$skip" | grep -v "eqs\.sh" | grep -q . && game=1
     # Feral GameMode, when a game asked for it
     [ $game = 0 ] && has gamemoded && gamemoded -s 2>/dev/null | grep -q 'is active' && game=1
-    echo "game=$game"
-    read -r l1 _ < /proc/loadavg
-    awk -v l="$l1" -v n="$(nproc 2>/dev/null || echo 1)" 'BEGIN { printf "load=%.2f\n", l / n }'
 }
 
 case "$1" in
@@ -189,6 +210,8 @@ case "$1" in
         vpnip "$2" ;;
     wifiinfo)
         wifiinfo "$2" ;;
+    routes)
+        routes ;;
     speedtest)
         # Public speed test; $2 is the live-progress file (optional).
         if has python3; then
@@ -199,12 +222,14 @@ case "$1" in
     wifisec)
         wifisec ;;
     wanip)
-        # Our public address, as Cloudflare sees it.
-        echo "wan=$(curl -fsS -m 5 https://1.1.1.1/cdn-cgi/trace 2>/dev/null | sed -n 's/^ip=//p')" ;;
+        # Our public address, as Cloudflare sees it; over IPv6 if there is no IPv4.
+        wan=$(curl -fsS -m 5 https://1.1.1.1/cdn-cgi/trace 2>/dev/null | sed -n 's/^ip=//p')
+        [ -n "$wan" ] || wan=$(curl -gfsS -m 5 'https://[2606:4700:4700::1111]/cdn-cgi/trace' 2>/dev/null | sed -n 's/^ip=//p')
+        echo "wan=$wan" ;;
     state)
         state "$2" "$3" ;;
     activity)
-        activity "$2" ;;
+        activity "$2" "$3" ;;
     wifi)
         nmcli radio wifi "$2" ;;
     bt)
@@ -237,7 +262,10 @@ case "$1" in
         for d in $(displays); do
             m=$(dprop "$d" MaxBrightness)
             [ -n "$m" ] || continue
-            busctl --user call $SB "/org/kde/ScreenBrightness/$d" $SB.Display SetBrightness iu $(( pct * m / 100 )) 1
+            # Never 0: that turns some screens off completely.
+            v=$(( (pct * m + 50) / 100 ))
+            [ "$v" -ge 1 ] || v=1
+            busctl --user call $SB "/org/kde/ScreenBrightness/$d" $SB.Display SetBrightness iu "$v" 1
         done ;;
     vol)
         wpctl set-volume @DEFAULT_AUDIO_SINK@ "$2%"

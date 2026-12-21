@@ -4,7 +4,7 @@
 
 **A modern quick settings panel and system tray for KDE Plasma 6**
 
-![Plasma 6.2+](https://img.shields.io/badge/KDE%20Plasma-6.2%2B-1d99f3?logo=kde&logoColor=white)
+![Plasma 6.4+](https://img.shields.io/badge/KDE%20Plasma-6.4%2B-1d99f3?logo=kde&logoColor=white)
 ![License](https://img.shields.io/badge/license-GPL--2.0--or--later-blue)
 ![Fork](https://img.shields.io/badge/fork%20of-flesheatingbug%2Felevenquick-555)
 
@@ -24,7 +24,7 @@ curl -fsSL https://raw.githubusercontent.com/KimpiegamesYT1/elevenquick/main/ins
 
 The installer downloads the latest release, checks its SHA-256, installs it, puts it on your panel and restarts Plasma when an update needs it. After that the widget **keeps itself up to date**.
 
-**Requirements:** Plasma 6.2 or newer. Nothing extra to install: everything comes from Plasma's own modules and D-Bus. `curl` is used for installing and updating, `python3` for tray icons that come as raw images, `spectacle` for the screenshot tile. A tile whose feature your PC doesn't have hides itself.
+**Requirements:** Plasma 6.4 or newer. Nothing extra to install: everything comes from Plasma's own modules and D-Bus. `curl` is used for installing and updating, `python3` for tray icons that come as raw images, `spectacle` for the screenshot tile. A tile whose feature your PC doesn't have hides itself.
 
 > 💡 The widget has its own system tray. If you also keep Plasma's System Tray, app icons show up twice. Remove that one, or hide its app entries (System Tray settings → Entries).
 
@@ -66,6 +66,7 @@ Everything below is new compared to the original [flesheatingbug/elevenquick](ht
 ### ⚡ Quick settings
 - Wi-Fi, Bluetooth, Airplane mode, Night light, Dark mode, Do not disturb, Microphone, Power mode, Screenshot and Lock tiles
 - **Tiles with more to show open a page** inside the popup; plain on/off tiles just switch. Right-click a tile for its System Settings page
+- **Media player card** with cover, playback buttons and a seek bar while something is playing (can be turned off)
 - **Brightness and volume sliders glide** when you drag, scroll or use your keyboard keys
 - With only Wi-Fi in use, the Network and Wi-Fi tiles **merge into one wide tile**
 - The panel battery icon shows your power mode; clicking the battery opens the battery page

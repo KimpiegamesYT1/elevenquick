@@ -14,7 +14,9 @@ ColumnLayout {
 
     property var qs
     readonly property var nw: qs.nw
-    readonly property bool on: qs.wifiOn
+    // Without a Wi-Fi adapter this page only has the cable(s) and the VPNs.
+    readonly property bool wifiHw: qs.wifiHw
+    readonly property bool on: wifiHw && qs.wifiOn
 
     property string selected: ""   // expanded row (unique name)
     property string askPw: ""      // row showing the password box
@@ -58,6 +60,7 @@ ColumnLayout {
                         Layout.fillWidth: true
                         level: 4
                         wrapMode: Text.Wrap
+                        textFormat: Text.PlainText
                         text: pg.riskRow ? i18n("Connect to %1?", pg.riskRow.ssid) : ""
                     }
                     PC3.Label {
@@ -190,7 +193,7 @@ ColumnLayout {
                 pg.scanGen = gen;
         });
     }
-    Component.onCompleted: readSecurity()
+    Component.onCompleted: { readSecurity(); refreshWan(); }
 
     // NetworkManager rate-limits scans (and Plasma skips a scan that came
     // too soon after the last one), so "scanning" can stay false or flip
@@ -205,9 +208,9 @@ ColumnLayout {
     function sh(args, cb) { exec.run("sh " + qs.q(qs.scriptPath) + " " + args, cb); }
 
     // ---- Latency: ping 1.1.1.1 while this page is open and you're online.
-    // Shown as a pill on the connected network's row (VPN rows show a quality pill).
+    // Shown as a pill on the row of the connection the internet goes through (VPN rows show a quality pill).
     readonly property bool online: qs.netType !== ""
-    Pinger { id: netPing; visible: false; qs: pg.qs; host: "1.1.1.1"; running: pg.online }
+    Pinger { id: netPing; visible: false; qs: pg.qs; host: "1.1.1.1"; altHost: "2606:4700:4700::1111"; running: pg.online }
 
     // ---- Details of the connected network: LAN/WAN address and band.
     property string wifiDev: ""        // interface of the connected Wi-Fi
@@ -243,16 +246,17 @@ ColumnLayout {
     // The route changes with the network and with a VPN, so ask again then,
     // after a moment for addresses and routes to settle.
     function refreshWan() { wanSerial++; wanIp = ""; wanFailed = false; wanDelay.restart(); }
-    Timer { id: wanDelay; interval: 1200; onTriggered: if (pg.wifiDev) pg.readWan() }
-    onWifiDevChanged: { lanIp = ""; freq = 0; readWifi(); refreshWan(); }
+    Timer { id: wanDelay; interval: 1200; onTriggered: if (pg.online) pg.readWan() }
+    onWifiDevChanged: { lanIp = ""; freq = 0; readWifi(); }
     Connections {
         target: pg.qs
         function onVpnNameChanged() { pg.refreshWan(); }
         function onNetNameChanged() { pg.refreshWan(); }
+        function onNetTypeChanged() { pg.refreshWan(); }
     }
     // Roaming and DHCP can change things while the page stays open.
     Timer { interval: 15000; repeat: true; running: pg.wifiDev !== ""; onTriggered: pg.readWifi() }
-    Timer { interval: 30000; repeat: true; running: pg.wifiDev !== ""; onTriggered: pg.readWan() }
+    Timer { interval: 30000; repeat: true; running: pg.online; onTriggered: pg.readWan() }
 
     // Not during the slide-in: the scan's model updates would cost it frames.
     Timer { interval: 350; running: true; onTriggered: if (pg.on) pg.scan() }
@@ -260,7 +264,8 @@ ColumnLayout {
 
     PageHeader {
         Layout.fillWidth: true
-        title: i18n("Wi-Fi")
+        title: pg.wifiHw ? i18n("Wi-Fi") : i18n("Network")
+        showSwitch: pg.wifiHw
         checked: pg.on
         onBack: pg.qs.page = ""
         onToggled: pg.qs.toggleTile("wifi")
@@ -297,6 +302,86 @@ ColumnLayout {
                 }
             }
 
+            // ---- Network cables, above the Wi-Fi networks.
+            Repeater {
+                model: pg.nw.wired
+
+                delegate: ListRow {
+                    id: wrow
+                    readonly property int connState: model.connState
+                    readonly property string device: model.device
+                    readonly property bool active: connState === pg.nw.activated
+                    readonly property bool connecting: connState === pg.nw.activating
+                    readonly property bool main: active && device === pg.nw.netDevice
+                    readonly property var net: ({ itemType: model.itemType, connectionPath: model.path,
+                                                  devicePath: model.devicePath, specificPath: model.specificPath,
+                                                  uuid: model.uuid, ssid: "" })
+                    property string lan: ""
+                    readonly property string lanDev: active ? device : ""
+                    onLanDevChanged: { lan = ""; readLan(); }
+                    function readLan() {
+                        const dev = lanDev;
+                        if (dev)
+                            wexec.run("sh " + pg.qs.q(pg.qs.scriptPath) + " wifiinfo " + pg.qs.q(dev), out => {
+                                const m = /^lan=(.*)$/m.exec(out || "");
+                                if (dev === wrow.lanDev) wrow.lan = m ? m[1] : "";
+                            });
+                    }
+                    Item {
+                        visible: false
+                        Exec { id: wexec }
+                        Timer { interval: 15000; repeat: true; running: wrow.lanDev !== ""; onTriggered: wrow.readLan() }
+                    }
+
+                    qs: pg.qs
+                    icon: active ? "network-wired-activated" : "network-wired"
+                    title: model.name || i18n("Ethernet")
+                    highlighted: active
+                    badge: main ? netPing.text : ""
+                    badgeLevel: netPing.level
+                    badgeTip: i18n("Delay to the internet (ping)")
+                    actionIcon: main ? Qt.resolvedUrl("../icons/speedtest.svg") : ""
+                    actionTip: i18n("Speedtest")
+                    onActionClicked: pg.qs.page = "speedtest"
+                    busy: connecting || connState === pg.nw.deactivating
+                    cancellable: connecting
+                    onCancel: pg.nw.stop(net)
+                    subtitle: (connecting ? i18n("Connecting…")
+                             : connState === pg.nw.deactivating ? i18n("Disconnecting…")
+                             : active ? i18n("Connected") : i18n("Not connected"))
+                             + (device ? "  ·  " + device : "")
+                    details: active ? wiredDetails : null
+                    Component {
+                        id: wiredDetails
+                        ColumnLayout {
+                            spacing: 0
+                            CopyRow { label: i18n("LAN IP"); value: wrow.lan }
+                            CopyRow {
+                                visible: wrow.main
+                                label: i18n("WAN IP")
+                                value: pg.wanIp
+                                placeholder: pg.wanFailed ? i18n("unavailable") : "…"
+                            }
+                        }
+                    }
+                    readonly property string rowKey: "wired:" + model.key
+                    open: pg.selected === rowKey
+                    onClicked: {
+                        pg.nw.lastError = "";
+                        pg.selected = open ? "" : rowKey;
+                    }
+                    Item { Layout.fillWidth: true }
+                    PC3.Button {
+                        enabled: !wrow.busy
+                        text: wrow.active ? i18n("Disconnect") : i18n("Connect")
+                        onClicked: {
+                            pg.selected = "";
+                            if (wrow.active) pg.nw.disconnectFrom(wrow.net);
+                            else pg.nw.connectTo(wrow.net);
+                        }
+                    }
+                }
+            }
             Repeater {
                 id: rows
                 model: pg.on ? pg.nw.model : null
@@ -313,7 +398,8 @@ ColumnLayout {
                     readonly property string uniqueName: model.ItemUniqueName || ""
 
                     readonly property bool wanted: type === pg.nw.wirelessType && itemType !== pg.nw.unavailableItem
-                                                   && !model.Duplicate && ssid !== ""
+                                                   // With two Wi-Fi adapters the connected one can be the duplicate.
+                                                   && (!model.Duplicate || active) && ssid !== ""
                     readonly property bool active: connState === pg.nw.activated
                     readonly property bool connecting: connState === pg.nw.activating
                     readonly property bool known: itemType === pg.nw.savedItem
@@ -345,9 +431,12 @@ ColumnLayout {
                     icon: "network-wireless-" + bars + (secure ? "-locked" : "")
                     title: ssid
                     highlighted: active
-                    badge: active ? netPing.text : twin ? i18n("Suspicious") : weak
+                    // Not when the internet goes through a cable instead.
+                    readonly property bool main: active && pg.qs.netType === "wifi"
+                                                 && (model.DeviceName || "") === pg.nw.netDevice
+                    badge: main ? netPing.text : active ? "" : twin ? i18n("Suspicious") : weak
                     badgeLevel: active ? netPing.level : "bad"
-                    actionIcon: active ? Qt.resolvedUrl("../icons/speedtest.svg") : ""
+                    actionIcon: main ? Qt.resolvedUrl("../icons/speedtest.svg") : ""
                     actionTip: i18n("Speedtest")
                     onActionClicked: pg.qs.page = "speedtest"
                     badgeTip: active ? i18n("Delay to the internet (ping)")
@@ -374,6 +463,7 @@ ColumnLayout {
                             }
                             CopyRow { label: i18n("LAN IP"); value: pg.lanIp }
                             CopyRow {
+                                visible: row.main
                                 label: i18n("WAN IP")
                                 value: pg.wanIp
                                 placeholder: pg.wanFailed ? i18n("unavailable") : "…"
@@ -478,10 +568,12 @@ ColumnLayout {
             PC3.Label {
                 Layout.fillWidth: true
                 Layout.topMargin: Kirigami.Units.largeSpacing
-                visible: !pg.on || pg.shownCount === 0
+                visible: pg.wifiHw ? !pg.on || pg.shownCount === 0 : pg.nw.wired.count === 0
                 horizontalAlignment: Text.AlignHCenter
                 opacity: 0.7
-                text: !pg.on ? i18n("Wi-Fi is off")
+                text: !pg.wifiHw ? i18n("Not connected")
+                    : pg.nw.wifiBlocked ? i18n("Wi-Fi is blocked by a hardware switch")
+                    : !pg.on ? i18n("Wi-Fi is off")
                     : pg.scanning ? i18n("Looking for networks…")
                     : i18n("No networks found")
             }
@@ -640,13 +732,14 @@ ColumnLayout {
         PC3.ToolButton {
             icon.name: "view-refresh"
             text: i18n("Rescan")
+            visible: pg.wifiHw
             enabled: pg.on && !pg.scanning
             onClicked: pg.scan()
         }
         Item { Layout.fillWidth: true }
         PC3.ToolButton {
             icon.name: "configure"
-            text: i18n("More Wi-Fi settings")
+            text: pg.wifiHw ? i18n("More Wi-Fi settings") : i18n("Network settings…")
             onClicked: pg.qs.openSettings("kcm_networkmanagement")
         }
     }

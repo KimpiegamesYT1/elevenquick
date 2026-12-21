@@ -25,6 +25,7 @@ KCM.SimpleKCM {
     property alias cfg_accentColor: accentColor.color
     property alias cfg_showBrightness: showBrightness.checked
     property alias cfg_showVolume: showVolume.checked
+    property alias cfg_showMedia: showMedia.checked
     property alias cfg_showPercent: showPercent.checked
     property alias cfg_sliderThickness: sliderThickness.value
     property alias cfg_showFooter: showFooter.checked
@@ -142,6 +143,7 @@ KCM.SimpleKCM {
         QQC2.CheckBox { id: showBrightness; Kirigami.FormData.label: i18n("Sliders:"); text: i18n("Brightness (when the screen supports it)") }
         QQC2.CheckBox { id: showVolume; text: i18n("Volume") }
         QQC2.CheckBox { id: showPercent; enabled: showBrightness.checked || showVolume.checked; text: i18n("Show percentage") }
+        QQC2.CheckBox { id: showMedia; Kirigami.FormData.label: i18n("Media player:"); text: i18n("Show what's playing") }
         QQC2.SpinBox {
             id: sliderThickness
             enabled: showPercent.enabled

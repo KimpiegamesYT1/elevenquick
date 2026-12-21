@@ -4,5 +4,7 @@ import QtQuick
 import org.kde.plasma.private.brightnesscontrolplugin as BC
 
 QtObject {
-    readonly property bool dark: BC.DarkModeControl.darkMode
+    // Plasma 6.7+; before that the module loads fine but doesn't have it.
+    readonly property bool supported: !!BC.DarkModeControl
+    readonly property bool dark: supported && BC.DarkModeControl.darkMode
 }

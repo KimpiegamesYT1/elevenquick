@@ -12,8 +12,9 @@ Item {
     readonly property bool hasBattery: model.hasInternalBatteries
     readonly property int percent: model.percent
     // Full on the charger is "plugged in", not charging (no green bar / "charging" label).
-    readonly property bool charging: model.state === Bat.BatteryControlModel.Charging
-    readonly property bool full: model.state === Bat.BatteryControlModel.FullyCharged
+    // The names exist from Plasma 6.5 on; 6.4 reports the same numbers without them.
+    readonly property bool charging: model.state === (Bat.BatteryControlModel.Charging ?? 1)
+    readonly property bool full: model.state === (Bat.BatteryControlModel.FullyCharged ?? 3)
     readonly property bool pluggedIn: model.pluggedIn
     // Time until empty (on battery) or full (charging), 0 when unknown.
     readonly property real remainingMsec: model.smoothedRemainingMsec || model.remainingMsec || 0

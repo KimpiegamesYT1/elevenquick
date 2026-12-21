@@ -26,6 +26,12 @@ test("versionGreater compares numerically", () => {
 test("findCode finds codes, not times", () => {
     assert.strictEqual(U.findCode("Your code is 123 456"), "123456");
     assert.strictEqual(U.findCode("Meeting at 12:30"), "");
+    assert.strictEqual(U.findCode("Your code: 2048"), "2048");
+    assert.strictEqual(U.findCode("Je code is 2031"), "2031");
+    assert.strictEqual(U.findCode("Postcode 1234 AB"), "");
+    assert.strictEqual(U.findCode("Kortingscode ZOMER, geldig t/m 2027"), "");
+    assert.strictEqual(U.findCode("Unicode 2048 released"), "");
+    assert.strictEqual(U.findCode("Pin your message before the end of 2026"), "");
 });
 
 test("media is only loaded from trusted hosts", () => {

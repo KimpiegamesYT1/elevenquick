@@ -12,9 +12,15 @@ Item {
     readonly property var upd: qs.updater
     readonly property int pad: Kirigami.Units.smallSpacing * 2
     // The power page doesn't scroll, so the popup grows to fit it.
-    readonly property int h: (qs.page !== "" ? Math.max(content.implicitHeight, Kirigami.Units.gridUnit * 18,
+    // Lots of tiles on a small screen: the main page scrolls instead of running off it.
+    readonly property int maxH: {
+        const c = Plasmoid.containment;
+        const avail = c && c.availableScreenRect ? c.availableScreenRect.height : 0;
+        return avail > 0 ? Math.max(Kirigami.Units.gridUnit * 18, avail - Kirigami.Units.gridUnit * 3) : 100000;
+    }
+    readonly property int h: Math.min(maxH, (qs.page !== "" ? Math.max(content.implicitHeight, Kirigami.Units.gridUnit * 18,
                                    qs.page === "power" && pageLoader.item ? pageLoader.item.implicitHeight : 0)
-                                             : content.implicitHeight) + pad * 2
+                                             : content.implicitHeight) + pad * 2)
 
     Layout.minimumWidth: cfg.popupWidth
     Layout.preferredWidth: cfg.popupWidth
@@ -77,9 +83,20 @@ Item {
     Component { id: micPage; Loader { Component.onCompleted: setSource("SoundPage.qml", { qs: full.qs, input: true }) } }
     Component { id: speedPage; SpeedTestPage { qs: full.qs } }
 
+    Flickable {
+        id: flick
+        anchors.fill: parent
+        visible: full.qs.page === ""
+        contentHeight: content.implicitHeight + full.pad * 2
+        // Only when it doesn't fit; the volume bubble may stick out otherwise.
+        readonly property bool overflows: contentHeight > height + 1
+        interactive: overflows
+        clip: overflows
+        boundsBehavior: Flickable.StopAtBounds
+        PC3.ScrollBar.vertical: PC3.ScrollBar { policy: flick.overflows ? PC3.ScrollBar.AsNeeded : PC3.ScrollBar.AlwaysOff }
+
     ColumnLayout {
         id: content
-        visible: full.qs.page === ""
         anchors { left: parent.left; right: parent.right; top: parent.top; margins: full.pad }
         spacing: full.cfg.spacing * 1.5
 
@@ -148,7 +165,8 @@ Item {
                         anchors.centerIn: parent
                         text: full.upd.phase === "installed" ? i18n("Restart")
                             : full.upd.phase === "error" ? i18n("Try again") : i18n("Update")
-                        color: "white"
+                        readonly property color bg: Kirigami.Theme.positiveTextColor
+                        color: (0.299 * bg.r + 0.587 * bg.g + 0.114 * bg.b) > 0.45 ? "#1a1a1a" : "#ffffff"
                         font.weight: Font.DemiBold
                     }
                     MouseArea {
@@ -182,6 +200,13 @@ Item {
             }
         }
 
+        MediaCard {
+            Layout.fillWidth: true
+            visible: full.qs.media !== null && full.qs.media.available
+            qs: full.qs
+            radiusMax: full.cfg.cornerRadius
+        }
+
         // Sliders
         ColumnLayout {
             Layout.fillWidth: true
@@ -212,6 +237,7 @@ Item {
                 visible: parent.showVol
                 qs: full.qs
                 icon: full.qs.volumeIcon
+                maximum: full.qs.maxVolume
                 tip: full.qs.muted ? i18n("Unmute") : i18n("Mute")
                 value: full.qs.muted ? 0 : full.qs.volume
                 more: "kcm_pulseaudio"
@@ -254,6 +280,7 @@ Item {
             readonly property bool showBat: full.cfg.showBattery && full.qs.hasBattery
 
             Kirigami.Icon {
+                visible: parent.showBat || full.qs.netHw
                 source: parent.showBat ? full.qs.batteryIcon : full.qs.netIcon
                 Layout.preferredWidth: Kirigami.Units.gridUnit
                 Layout.preferredHeight: Kirigami.Units.gridUnit
@@ -271,7 +298,7 @@ Item {
                 text: parent.showBat
                       ? full.qs.batteryPercent + "%" + (full.qs.charging ? "  ·  " + i18n("Charging") : "")
                         + (full.qs.wattsText ? "  ·  " + full.qs.wattsText : "")
-                      : (full.qs.netName || i18n("Not connected"))
+                      : (full.qs.netName || (full.qs.netHw ? i18n("Not connected") : ""))
             }
             // Notification history; a dot while there are unread ones.
             IconButton {
@@ -308,5 +335,6 @@ Item {
                 onClicked: full.qs.powerMenu()
             }
         }
+    }
     }
 }

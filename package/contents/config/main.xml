@@ -23,6 +23,7 @@
     <!-- Sliders & footer -->
     <entry name="showBrightness" type="Bool"><default>true</default></entry>
     <entry name="showVolume" type="Bool"><default>true</default></entry>
+    <entry name="showMedia" type="Bool"><default>true</default></entry>
     <entry name="showPercent" type="Bool"><default>true</default></entry>
     <entry name="sliderThickness" type="Int"><default>6</default></entry>
     <entry name="showFooter" type="Bool"><default>true</default></entry>

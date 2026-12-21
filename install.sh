@@ -66,7 +66,7 @@ if [ "$UNINSTALL" = 1 ]; then
     installed || die "Eleven Quick Settings is not installed."
     plasma_eval "panels().forEach(function (p) { p.widgets('$ID').forEach(function (w) { w.remove(); }); });" || true
     kpackagetool6 -t Plasma/Applet -r "$ID" >/dev/null
-    rm -rf "$HOME/.cache/plasmashell/qmlcache"
+    rm -rf "${XDG_CACHE_HOME:-$HOME/.cache}/plasmashell/qmlcache"
     ok "Removed."
     exit 0
 fi
@@ -110,7 +110,7 @@ else
     UPDATED=0
     ok "Installed Eleven Quick Settings"
 fi
-rm -rf "$HOME/.cache/plasmashell/qmlcache"
+rm -rf "${XDG_CACHE_HOME:-$HOME/.cache}/plasmashell/qmlcache"
 
 # -------------------------------------------------------------------- panel
 if [ "$PANEL" = 1 ]; then

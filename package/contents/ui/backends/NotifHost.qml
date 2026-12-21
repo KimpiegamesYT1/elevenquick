@@ -16,6 +16,7 @@ import org.kde.plasma.core as PlasmaCore
 import org.kde.kirigami as Kirigami
 import org.kde.notificationmanager as NotificationManager
 import "../lib/util.js" as U
+import "../shared"
 import ".."
 
 Item {
@@ -33,7 +34,21 @@ Item {
     // separate instance that ElevenQuick can't see.)
     property int plasmaInConfig: -1
     readonly property bool plasmaHandles: mode === 2 || (mode === 0 && plasmaInConfig !== 0)
-    readonly property bool showPopups: !plasmaHandles
+    // One instance is enough when the widget sits on several panels.
+    readonly property bool showPopups: !plasmaHandles && PopupOwner.owner === nh
+    function claim() {
+        if (!plasmaHandles && !PopupOwner.owner)
+            PopupOwner.owner = nh;
+        else if (plasmaHandles && PopupOwner.owner === nh)
+            PopupOwner.owner = null;
+    }
+    onPlasmaHandlesChanged: claim()
+    Component.onCompleted: claim()
+    Component.onDestruction: if (PopupOwner.owner === nh) PopupOwner.owner = null
+    Connections {
+        target: PopupOwner
+        function onOwnerChanged() { if (!PopupOwner.owner) Qt.callLater(nh.claim); }
+    }
 
     property bool checking: false
     function checkConfig() {
@@ -43,7 +58,10 @@ Item {
         const helper = U.localPath(Qt.resolvedUrl("../../code/plasmanotif.py"));
         qs.run("python3 -I -B " + U.q(helper) + " " + Qt.application.screens.length, out => {
             nh.checking = false;
-            nh.plasmaInConfig = /plasma=1/.test(out || "") ? 1 : 0;
+            // No answer (no python3, unreadable layout): assume Plasma does it,
+            // rather than showing everything twice.
+            const m = /plasma=([01])/.exec(out || "");
+            nh.plasmaInConfig = m ? Number(m[1]) : -1;
         });
     }
     onModeChanged: checkConfig()
@@ -103,7 +121,26 @@ Item {
         if (!NotificationManager.Server.valid)
             return false;
         const d = notifSettings.notificationsInhibitedUntil;
-        return (!!d && !isNaN(d) && d > new Date()) || !!notifSettings.notificationsInhibitedByApplication;
+        return (!!d && !isNaN(d) && d > new Date()) || !!notifSettings.notificationsInhibitedByApplication
+               || (!!notifSettings.inhibitNotificationsWhenFullscreen && nh.fullscreen)
+               || (!!notifSettings.inhibitNotificationsWhenScreensMirrored && nh.mirrored);
+    }
+    // Plasma's applet works these two out itself, so without it we have to.
+    Loader {
+        id: fullscreenL
+        active: nh.showPopups && !!notifSettings.inhibitNotificationsWhenFullscreen
+        source: "FullscreenWatch.qml"
+    }
+    readonly property bool fullscreen: !!fullscreenL.item && fullscreenL.item.fullscreen
+    readonly property bool mirrored: {
+        const s = Qt.application.screens;
+        for (let i = 1; i < s.length; i++) {
+            for (let j = 0; j < i; j++) {
+                if (s[i].virtualX === s[j].virtualX && s[i].virtualY === s[j].virtualY)
+                    return true;
+            }
+        }
+        return false;
     }
     Timer { interval: 15000; repeat: true; running: true; onTriggered: nh.tick++ }
     Connections {
@@ -195,7 +232,8 @@ Item {
             // Shown by positionPopups() once it has its real size: on Wayland a
             // window that is mapped too early can stay where it first appeared.
             nh.positionLater();
-            popupModel.playSoundHint(popupModel.index(index, 0));
+            if (!notifSettings.notificationSoundsInhibited)
+                popupModel.playSoundHint(popupModel.index(index, 0));
         }
         onObjectRemoved: (index, object) => {
             // The popup may go for a filter change: the model takes over the timeout again.

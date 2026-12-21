@@ -15,9 +15,11 @@ Item {
     readonly property int iconSize: Math.min(Kirigami.Units.iconSizes.smallMedium, Math.max(16, thickness - 8))
     readonly property bool trayOn: cfg.trayEnabled
 
+    // Not without NetworkManager: it would say "disconnected" all the time.
+    readonly property bool netShown: cfg.compactShowNetwork && qs.netHw
     readonly property var qsIcons: {
         const a = [];
-        if (cfg.compactShowNetwork) a.push(qs.netIcon);
+        if (netShown) a.push(qs.netIcon);
         if (cfg.compactShowVolume && qs.hasVolume) a.push(qs.volumeIcon);
         // The theme's battery icon also shows power saver / performance mode.
         const mode = qs.profile === "power-saver" ? "-profile-powersave"
@@ -186,7 +188,7 @@ Item {
 
                         // Small lock on the network icon while a VPN is connected.
                         Rectangle {
-                            visible: compact.qs.vpnOn && compact.cfg.compactShowNetwork && index === 0
+                            visible: compact.qs.vpnOn && compact.netShown && index === 0
                             width: Math.round(parent.width * 0.55)
                             height: width
                             radius: width / 2

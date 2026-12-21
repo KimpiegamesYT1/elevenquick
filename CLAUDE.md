@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-Eleven Quick Settings: a KDE Plasma 6 (6.2+) plasmoid, written in QML/JS with small POSIX `sh` and Python helpers. It combines quick-settings tiles, sliders, app shortcuts, custom command tiles and a full system tray (StatusNotifierItem host). The widget id is `com.github.flesheatingbug.elevenquick`. There is no build step: the `package/` directory *is* the plasmoid. `check.sh` runs ShellCheck, syntax checks, the `util.js` tests in `tests/` and the release checksum; CI and `make-release.sh` run it.
+Eleven Quick Settings: a KDE Plasma 6 (6.4+) plasmoid, written in QML/JS with small POSIX `sh` and Python helpers. It combines quick-settings tiles, sliders, app shortcuts, custom command tiles and a full system tray (StatusNotifierItem host). The widget id is `com.github.flesheatingbug.elevenquick`. There is no build step: the `package/` directory *is* the plasmoid. `check.sh` runs ShellCheck, syntax checks, the `util.js` tests in `tests/` and the release checksum; CI and `make-release.sh` run it.
 
 ## Commands
 

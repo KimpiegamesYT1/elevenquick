@@ -56,7 +56,7 @@ Item {
     }
 
     function restartPlasma() {
-        exec.run("setsid -f sh -c 'sleep 1; systemctl --user restart plasma-plasmashell' >/dev/null 2>&1 </dev/null");
+        exec.run("sh " + U.q(script) + " restart");
     }
 
     // First check a little after login, then every 6 hours.

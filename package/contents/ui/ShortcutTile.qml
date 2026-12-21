@@ -13,6 +13,15 @@ Item {
     readonly property var cfg: Plasmoid.configuration
     readonly property bool pill: cfg.tileStyle === 0
 
+    function activate() { qs.launch(entry.command || ""); }
+    activeFocusOnTab: true
+    Accessible.role: Accessible.Button
+    Accessible.name: entry.name || ""
+    Accessible.onPressAction: activate()
+    Keys.onReturnPressed: activate()
+    Keys.onEnterPressed: activate()
+    Keys.onSpacePressed: activate()
+
     Layout.fillWidth: true
     Layout.preferredWidth: 10
     implicitHeight: face.height
@@ -34,6 +43,16 @@ Item {
             color: Kirigami.Theme.textColor
             opacity: area.containsMouse && !sc.qs.breeze ? 0.07 : 0
             Behavior on opacity { NumberAnimation { duration: Kirigami.Units.shortDuration } }
+        }
+
+        // Keyboard focus
+        Rectangle {
+            anchors.fill: parent
+            radius: parent.radius
+            visible: sc.activeFocus
+            color: "transparent"
+            border.width: 2
+            border.color: Kirigami.Theme.focusColor
         }
 
         // Pill: icon + name in a row
@@ -82,7 +101,7 @@ Item {
             anchors.fill: parent
             hoverEnabled: true
             cursorShape: Qt.PointingHandCursor
-            onClicked: sc.qs.launch(sc.entry.command || "")
+            onClicked: sc.activate()
         }
     }
 }

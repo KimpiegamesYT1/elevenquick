@@ -18,5 +18,5 @@
         "Website": "https://github.com/KimpiegamesYT1/elevenquick"
     },
     "KPackageStructure": "Plasma/Applet",
-    "X-Plasma-API-Minimum-Version": "6.0"
+    "X-Plasma-API-Minimum-Version": "6.4"
 }

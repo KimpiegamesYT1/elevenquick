@@ -13,6 +13,7 @@ RowLayout {
     property string tip
     property real value: 0
     property real minimum: 0
+    property real maximum: 1
     property string more: ""        // settings module the arrow opens ...
     property string morePage: ""    // ... or a page in the popup instead
     property string moreTip: i18n("More settings")
@@ -34,7 +35,7 @@ RowLayout {
         id: sl
         Layout.fillWidth: true
         from: 0
-        to: 1
+        to: row.maximum
         live: true
         hoverEnabled: true
         wheelEnabled: true

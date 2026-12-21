@@ -26,6 +26,7 @@ field() {   # field NAME < json
 
 # Prints the body of latest.json, or error=... and returns 1.
 latest_json() {
+    command -v curl >/dev/null 2>&1 || { echo "error=curl is needed to check for updates"; return 1; }
     res=$(curl -sL --max-time 15 -w '\n%{http_code}' "$RAW/latest.json?t=$(date +%s)")
     rc=$?
     if [ $rc -ne 0 ]; then
@@ -62,7 +63,7 @@ case "$1" in
         fi
         if kpackagetool6 -t Plasma/Applet -u "$tmp/elevenquick.plasmoid" >/dev/null 2>&1 \
             || kpackagetool6 -t Plasma/Applet -i "$tmp/elevenquick.plasmoid" >/dev/null 2>&1; then
-            rm -rf "$HOME/.cache/plasmashell/qmlcache"
+            rm -rf "${XDG_CACHE_HOME:-$HOME/.cache}/plasmashell/qmlcache"
             mkdir -p "$(dirname "$MARKER")" && : > "$MARKER"
             echo ok
         else
@@ -74,5 +75,12 @@ case "$1" in
         echo "version=$(current)"
         cat "$DIR/contents/notes.md" ;;
     restart)
-        setsid -f sh -c 'sleep 1; systemctl --user restart plasma-plasmashell' >/dev/null 2>&1 </dev/null ;;
+        # Without systemd, or with Plasma started outside it, the service isn't
+        # running: restarting that would do nothing, or start a second Plasma.
+        setsid -f sh -c 'sleep 1
+            if systemctl --user is-active -q plasma-plasmashell; then
+                systemctl --user restart plasma-plasmashell
+            else
+                kquitapp6 plasmashell; sleep 1; kstart plasmashell
+            fi' >/dev/null 2>&1 </dev/null ;;
 esac

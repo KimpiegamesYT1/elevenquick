@@ -47,6 +47,7 @@ PlasmoidItem {
     Loader { id: powerL; source: "backends/PowerProfileBackend.qml" }
     Loader { id: batL; source: "backends/BatteryBackend.qml" }
     Loader { id: paL; source: "backends/AudioBackend.qml" }
+    Loader { id: mediaL; source: "backends/MediaBackend.qml"; active: root.cfg.showMedia }
     Loader { id: notifL; source: "backends/NotifBackend.qml" }
     // Notification server + popups + history (see NotifHost.qml).
     Loader { id: notifHostL; source: "backends/NotifHost.qml"; onLoaded: item.qs = root }
@@ -55,11 +56,12 @@ PlasmoidItem {
     readonly property var nw: ready(netL)
     readonly property var bt: ready(btL)
     readonly property var bright: ready(brightL)
-    readonly property var darkB: ready(darkL)
+    readonly property var darkB: { const d = ready(darkL); return d && d.supported ? d : null; }
     readonly property var nightB: ready(nightL)
     readonly property var power: ready(powerL)
     readonly property var bat: ready(batL)
     readonly property var pa: { const p = ready(paL); return p && p.hasSink ? p : null; }
+    readonly property var media: ready(mediaL)
     readonly property var notif: ready(notifL)
     readonly property var notifHost: ready(notifHostL)
 
@@ -114,7 +116,7 @@ PlasmoidItem {
     function failed(l) { return l.status === Loader.Error; }
     readonly property string fallbackSections: [
         failed(netL) ? "net" : "", failed(btL) ? "bt" : "", failed(brightL) ? "bright" : "",
-        failed(darkL) ? "dark" : "", failed(nightL) ? "night" : "", failed(powerL) ? "saver" : "",
+        (failed(darkL) || (darkL.item && !darkL.item.supported)) ? "dark" : "", failed(nightL) ? "night" : "", failed(powerL) ? "saver" : "",
         failed(batL) ? "bat" : "", (failed(paL) || (audioSettled && paL.item && !paL.item.hasSink)) ? "audio" : ""
     ].filter(s => s).join(" ")
     // PipeWire needs a moment to report the default device after start-up.
@@ -191,7 +193,7 @@ PlasmoidItem {
     }
 
     // ------------------------------------------------------------ state
-    readonly property bool netHw: nw ? true : st.nethw === "1"
+    readonly property bool netHw: nw ? nw.running : st.nethw === "1"
     readonly property bool wifiHw: nw ? nw.wifiHw : st.wifihw === "1"
     readonly property bool realWifi: nw ? nw.wifiOn : st.wifi === "1"
     readonly property bool wifiOn: shown("wifi", realWifi)
@@ -209,7 +211,7 @@ PlasmoidItem {
     readonly property bool vpnOn: vpnName !== ""
     // Appended to the network/Wi-Fi subtitle so an active VPN is always visible.
     readonly property string vpnSuffix: vpnOn ? "  ·  " + i18n("VPN") : ""
-    readonly property string netIcon: airplane ? "network-flightmode-on"
+    readonly property string netIcon: airplane && netType !== "ethernet" ? "network-flightmode-on"
         : netType === "wifi" ? "network-wireless"
         : netType === "ethernet" ? "network-wired-activated"
         : netType !== "" ? "network-connect" : "network-disconnect"
@@ -316,7 +318,7 @@ PlasmoidItem {
         repeat: true
         triggeredOnStart: true
         running: root.autoMode === 2 && root.profiles.length > 1 && (root.cfg.smartGames || root.cfg.smartLoad)
-        onTriggered: root.sh("activity " + U.q(root.gamePattern), out => {
+        onTriggered: root.sh("activity " + U.q(root.gamePattern) + (root.cfg.smartGames ? " 1" : " 0"), out => {
             const kv = U.parseKv(out);
             root.gameRunning = kv.game === "1";
             const load = Number(kv.load) || 0;
@@ -351,6 +353,7 @@ PlasmoidItem {
     property real pendingVol: -1
     readonly property bool hasVolume: pa !== null || st.vol !== undefined
     readonly property real volume: pa ? pa.volume : pendingVol >= 0 ? pendingVol : Number(st.vol || 0)
+    readonly property real maxVolume: pa ? pa.maxVolume : 1
     readonly property bool muted: pa ? pa.muted : st.mute === "1"
     readonly property bool hasMic: pa ? pa.hasSource : st.micmute !== undefined
     readonly property bool micMuted: pa ? pa.micMuted : st.micmute === "1"
@@ -551,7 +554,7 @@ PlasmoidItem {
     }
 
     function setVolume(f) {
-        f = Math.max(0, Math.min(1, f));
+        f = Math.max(0, Math.min(Math.max(maxVolume, volume), f));
         if (!volFeedbackTimer.running) volFeedbackTimer.start();
         if (pa) { pa.setVolume(f); return; }
         pendingVol = f;
@@ -614,10 +617,11 @@ PlasmoidItem {
             const kind = netType === "wifi" ? i18n("Wi-Fi") : netType === "ethernet" ? i18n("Ethernet") : i18n("Connected");
             return { label: c ? netName : i18n("Network"), sub: (c ? kind : i18n("Not connected")) + vpnSuffix, icon: netIcon,
                      active: c, available: netHw, settings: "kcm_networkmanagement",
-                     page: (nw && wifiHw) ? "wifi" : "", hidden: mergeNet };
+                     page: nw ? "wifi" : "", hidden: mergeNet };
         }
         case "wifi":
-            return { label: i18n("Wi-Fi"), sub: (wifiOn && netType === "wifi" ? netName : onOff(wifiOn)) + (mergeNet ? vpnSuffix : ""),
+            return { label: i18n("Wi-Fi"), sub: (nw && nw.wifiBlocked ? i18n("Blocked by hardware switch")
+                                                 : wifiOn && netType === "wifi" ? netName : onOff(wifiOn)) + (mergeNet ? vpnSuffix : ""),
                      icon: wifiOn ? "network-wireless" : "network-wireless-disconnected",
                      active: wifiOn, available: wifiHw, settings: "kcm_networkmanagement", page: nw ? "wifi" : "",
                      span: mergeNet ? 2 : 1 };
@@ -626,7 +630,7 @@ PlasmoidItem {
                      active: btOn, available: btHw, settings: "kcm_bluetooth", page: bt ? "bluetooth" : "" };
         case "airplane":
             return { label: i18n("Airplane mode"), sub: onOff(airplane), icon: "network-flightmode-on",
-                     active: airplane, available: netHw, settings: "" };
+                     active: airplane, available: netHw && (!nw || wifiHw || btHw || nw.modemHw), settings: "" };
         case "saver": {
             // "Power & battery": battery level and power profile, opens its own page.
             // Lit up (accent) whenever the profile is not the normal "balanced" one.

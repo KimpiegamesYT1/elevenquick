@@ -12,6 +12,7 @@ QQC2.Dialog {
 
     property var apps: []
     property bool loading: false
+    property bool noPython: false
     readonly property string script: decodeURIComponent(
         Qt.resolvedUrl("../code/apps.py").toString().replace(/^file:\/\//, ""))
     readonly property var filtered: {
@@ -37,6 +38,7 @@ QQC2.Dialog {
         onNewData: (source, data) => {
             disconnectSource(source);
             picker.loading = false;
+            picker.noPython = data["exit code"] === 127;
             try { picker.apps = JSON.parse(data["stdout"] || "[]"); } catch (e) { picker.apps = []; }
         }
     }
@@ -108,7 +110,7 @@ QQC2.Dialog {
                     anchors.centerIn: parent
                     width: parent.width - Kirigami.Units.gridUnit * 4
                     visible: list.count === 0
-                    text: picker.loading ? i18n("Loading apps…") : i18n("No matching apps")
+                    text: picker.loading ? i18n("Loading apps…") : picker.noPython ? i18n("python3 is needed to list your apps") : i18n("No matching apps")
                 }
             }
         }

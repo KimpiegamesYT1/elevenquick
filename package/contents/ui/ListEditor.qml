@@ -15,7 +15,6 @@ ColumnLayout {
     property string addText: i18n("Add")
     property bool appPicker: false
     property var items: []
-    property bool dirty: false
     property int iconTarget: -1
     property int pickTarget: -1      // -1 = add a new entry
 
@@ -28,7 +27,7 @@ ColumnLayout {
         try { a = JSON.parse(json || "[]"); } catch (e) { a = []; }
         items = Array.isArray(a) ? a : [];
     }
-    function commit() { dirty = true; edited(JSON.stringify(items)); }
+    function commit() { edited(JSON.stringify(items)); }
     function setField(i, k, v) { items[i][k] = v; commit(); }
     function add() {
         const o = { name: "", icon: "" };
@@ -48,7 +47,8 @@ ColumnLayout {
     function pickApp(target) { pickTarget = target; picker.open(); }
 
     Component.onCompleted: load()
-    onJsonChanged: if (!dirty) load()
+    // Not for our own edits: reloading would take the cursor out of the field.
+    onJsonChanged: if (json !== JSON.stringify(items)) load()
 
     KIconThemes.IconDialog {
         id: iconDialog

@@ -19,6 +19,23 @@ Item {
 
     readonly property int span: Math.max(1, Math.min(info.span || 1, cfg.columns))
 
+    // Tiles with a page show it; switching on/off happens there.
+    function activate() {
+        if (!info.available)
+            return;
+        if (info.page) qs.page = info.page;
+        else qs.toggleTile(key);
+    }
+    activeFocusOnTab: true
+    Accessible.role: Accessible.Button
+    Accessible.name: info.label
+    Accessible.onPressAction: activate()
+    Keys.onReturnPressed: activate()
+    Keys.onEnterPressed: activate()
+    Keys.onSpacePressed: activate()
+    Accessible.description: info.sub || ""
+    Keys.onMenuPressed: if (hasMore) qs.openMore(info)
+
     visible: !info.hidden && (!!info.available || !cfg.hideUnavailable)
     Layout.fillWidth: true
     Layout.columnSpan: span
@@ -42,6 +59,16 @@ Item {
 
         Behavior on color { ColorAnimation { duration: Kirigami.Units.longDuration; easing.type: Easing.OutCubic } }
         Behavior on scale { NumberAnimation { duration: Kirigami.Units.shortDuration; easing.type: Easing.OutCubic } }
+
+        // Keyboard focus
+        Rectangle {
+            anchors.fill: parent
+            radius: parent.radius
+            visible: tile.activeFocus
+            color: "transparent"
+            border.width: 2
+            border.color: Kirigami.Theme.focusColor
+        }
 
         // hover sheen
         Rectangle {
@@ -158,11 +185,8 @@ Item {
                 onClicked: mouse => {
                     if (mouse.button === Qt.RightButton) {
                         if (tile.hasMore) tile.qs.openSettings(tile.info.settings);
-                    } else if (tile.info.page) {
-                        // Tiles with a page show it; switching on/off happens there.
-                        tile.qs.page = tile.info.page;
                     } else {
-                        tile.qs.toggleTile(tile.key);
+                        tile.activate();
                     }
                 }
             }

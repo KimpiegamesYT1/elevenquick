@@ -8,6 +8,8 @@ Item {
 
     property var qs
     property string host: ""
+    property string altHost: ""   // tried in turn while the first gives no answer
+    property bool useAlt: false
     property bool running: false
 
     property real ms: -1          // -1 = no answer yet
@@ -37,7 +39,7 @@ Item {
         return drops > 1 || avg >= 150 ? "bad" : drops > 0 || avg >= 60 ? "fair" : "good";
     }
 
-    function reset() { ms = -1; lost = false; recent = []; }
+    function reset() { useAlt = false; ms = -1; lost = false; recent = []; }
     onHostChanged: reset()
     onRunningChanged: reset()
 
@@ -53,13 +55,15 @@ Item {
             if (p.busy)
                 return;
             p.busy = true;
-            const host = p.host;
-            exec.run("ping -c1 -W1 -n " + p.qs.q(host) + " 2>/dev/null", out => {
+            const host = p.host, target = p.useAlt ? p.altHost : host;
+            // LC_ALL: "time=" is translated in many languages.
+            exec.run("LC_ALL=C ping -c1 -W1 -n " + p.qs.q(target) + " 2>/dev/null", out => {
                 p.busy = false;
                 if (!p.live || host !== p.host)
                     return;     // stopped or retargeted while it ran
                 const m = /time[=<]([\d.,]+)/.exec(out || "");
                 p.lost = !m;
+                if (!m && p.altHost) p.useAlt = !p.useAlt;
                 const t = m ? parseFloat(m[1].replace(",", ".")) : -1;
                 if (m) p.ms = t;
                 p.recent = p.recent.concat(t).slice(-5);
